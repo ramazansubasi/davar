@@ -35,6 +35,7 @@
 
 ### Fixed
 
+- After choosing another workflow on the left, the mouse wheel often did not scroll the page until the mouse had left it and come back: Tk reports leaving an area when the mouse passes from its margin into what it holds. One handler for the whole window now scrolls the area under the mouse, and a text box or list that can scroll itself takes the wheel instead.
 - In a narrow window the reason Start could not be pressed was cut off; it now has a line of its own under the button.
 - On a laptop, or with enlarged text in Windows' display settings, the window was taller than the screen and the last workflows in the menu could not be reached. The window now opens to fit the screen (filling it when it is smaller than the usual size); in a low window the menu, the header and the log take less room, the menu scrolls when it still does not fit, and descriptions wrap to the width there is.
 - Titles: on a video with no Rough Cut timeline (an episode already cut in Resolve and exported), making the name titles again took the topic titles, the corner logo and the markers off the timeline. They now stay, as they already did on a Rough Cut timeline.

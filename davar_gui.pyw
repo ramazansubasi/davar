@@ -77,9 +77,35 @@ def media_types():
             (_("All files"), "*.*")]
 
 
+SCROLLED = {}  # holder of a scrolling area (its tk path) -> (its canvas, whether what it holds fits)
+
+
+def wheel_turned(event):
+    """The mouse wheel scrolls the area under the mouse: the nearest scrolling area holding the
+    widget the mouse is over. A text box or list that can scroll itself scrolls instead."""
+    try:
+        widget = event.widget.winfo_containing(event.x_root, event.y_root)
+    except (KeyError, tk.TclError, AttributeError):  # a drop-down list of a combobox, or another program
+        return
+    while widget is not None:
+        if isinstance(widget, (tk.Text, tk.Listbox)) and tuple(widget.yview()) != (0.0, 1.0):
+            return  # it scrolls itself
+        found = SCROLLED.get(str(widget))
+        if found is not None:
+            canvas, fits = found
+            if not fits():
+                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+            return
+        widget = widget.master
+
+
 def scrolling(holder, background):
     """A frame inside `holder` that scrolls with the mouse wheel and shows a scroll bar when
-    what it holds does not fit; returns the frame to fill."""
+    what it holds does not fit; returns the frame to fill.
+
+    The wheel is followed by one handler for the whole window (wheel_turned), which finds the area
+    under the mouse each time: binding it as the mouse entered and left an area missed the wheel
+    whenever the mouse passed through the area's own margin first, as Tk then reports leaving it."""
     # asking for no size of its own, the canvas leaves room for the scroll bar in a narrow holder
     canvas = tk.Canvas(holder, bg=background, highlightthickness=0, bd=0, width=1, height=1)
     bar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
@@ -99,14 +125,11 @@ def scrolling(holder, background):
         elif not bar.winfo_ismapped():
             bar.pack(side="right", fill="y", padx=(8, 0))
 
-    def wheel(event):
-        if not fits():
-            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
-
     inner.bind("<Configure>", refresh)
     canvas.bind("<Configure>", lambda e: (canvas.itemconfigure(window, width=e.width), refresh()))
-    holder.bind("<Enter>", lambda _e: holder.bind_all("<MouseWheel>", wheel))
-    holder.bind("<Leave>", lambda _e: holder.unbind_all("<MouseWheel>"))
+    if not SCROLLED:  # the first area binds the handler for the whole window, once
+        holder.bind_all("<MouseWheel>", wheel_turned)
+    SCROLLED[str(holder)] = (canvas, fits)
     return inner
 
 
