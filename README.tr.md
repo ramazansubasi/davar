@@ -12,7 +12,7 @@ Adı iki yere selam veriyor: **Da**Vinci **R**esolve'a ve bu işin Türkiye'deki
 
 ## İş akışları
 
-On iş akışından altısı çalışıyor, dördü planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
+On iş akışından yedisi çalışıyor, üçü planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
 
 | No | İş akışı | Durum | Ne yapar |
 |---|---|---|---|

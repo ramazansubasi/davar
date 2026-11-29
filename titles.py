@@ -257,8 +257,13 @@ def place_on_timeline(video, people, items, folder=None, words=None, language="t
     fps = float(info["fps"])
     cut = target / (video.stem + "_cut.fcpxml")
     known = roughcut.read_timeline(cut, video, info)
-    parts = known["parts"] if known else [(0, info["frames"])]
     output, label = (cut, "cut") if known else (target / (video.stem + "_titles.fcpxml"), "titles")
+    if known is None:  # a timeline of the whole video written before keeps its topic titles and logo
+        earlier = roughcut.read_timeline(output, video, info)
+        known = {"parts": [(0, info["frames"])], "overlays": earlier["overlays"] if earlier else [],
+                 "framings": None, "still": earlier["still"] if earlier else None,
+                 "markers": earlier["markers"] if earlier else []}
+    parts = known["parts"]
     start, end = parts[0][0] / fps, parts[-1][1] / fps
     for person in people:
         if person["time"] is not None and not 0 <= person["time"] < info["duration"]:
@@ -287,9 +292,9 @@ def place_on_timeline(video, people, items, folder=None, words=None, language="t
         placed.append({"name": person["name"], "video": place[1] / fps, "timeline": place[2] / fps,
                        "said": " ".join(said)})
     roughcut.write_fcpxml(output, video, info, parts, label=label, overlays=overlays,  # the framings and
-                          framings=known["framings"] if known else None,     # the corner logo stay
-                          still=known["still"] if known else None, markers=known["markers"] if known else ())
-    return {"timeline": output, "in_cut": bool(known), "placed": placed, "missed": missed}
+                          framings=known["framings"], still=known["still"],  # the corner logo stay
+                          markers=known["markers"])
+    return {"timeline": output, "in_cut": label == "cut", "placed": placed, "missed": missed}
 
 
 def make_lower_thirds(rows, progress=None, timeline=False, words=None, language="tr", **settings):

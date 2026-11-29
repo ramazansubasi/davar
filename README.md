@@ -12,7 +12,7 @@ The name nods to two things: **Da**Vinci **R**esolve, and *Katır* ("mule"), İl
 
 ## Workflows
 
-Six of the ten workflows work; four are planned. **Full Process**, at the top of the menu, runs them one after the other.
+Seven of the ten workflows work; three are planned. **Full Process**, at the top of the menu, runs them one after the other.
 
 | No | Workflow | Status | What it does |
 |---|---|---|---|

@@ -188,6 +188,32 @@ class LowerThird(unittest.TestCase):
         self.assertEqual(opacity(6.0), 0)
 
 
+class NamesOnAWholeVideoTimeline(unittest.TestCase):
+    def test_placing_the_names_again_keeps_the_topic_titles_and_the_logo(self):
+        import roughcut
+        from fractions import Fraction
+        info = {"fps": Fraction(25), "frames": 2500, "width": 1920, "height": 1080, "duration": 100.0,
+                "audio_channels": 2, "audio_rate": 48000, "timecode": 0}
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            video = folder / "talk.mp4"
+            for name in ("talk.mp4", "topic_01.mov", "lowerthird_old.mov", "lowerthird_new.mov", "talk_logo.png"):
+                (folder / name).write_bytes(b"x")
+            roughcut.write_fcpxml(folder / "talk_titles.fcpxml", video, info, [(0, 2500)], label="titles",
+                                  overlays=[{"path": folder / "topic_01.mov", "at": 1000, "frames": 150},
+                                            {"path": folder / "lowerthird_old.mov", "at": 50, "frames": 150}],
+                                  still=folder / "talk_logo.png", markers=[(500, "listen")])
+            people = [{"name": "Jane Doe", "title": "", "position": None, "time": 4.0}]
+            items = [{"output": folder / "lowerthird_new.mov", "duration": 6.0, "fps": 25.0}]
+            with mock.patch("titles.video_info", return_value=info):
+                result = titles.place_on_timeline(video, people, items)
+            self.assertFalse(result["in_cut"])
+            known = roughcut.read_timeline(folder / "talk_titles.fcpxml", video, info)
+            self.assertEqual(sorted(o["path"].name for o in known["overlays"]), ["lowerthird_new.mov", "topic_01.mov"])
+            self.assertEqual(known["still"].name, "talk_logo.png")
+            self.assertEqual(known["markers"], [(500, "listen")])
+
+
 class Translations(unittest.TestCase):
     SOURCES = ["common.py", "roughcut.py", "transcript.py", "dictionary.py", "audio.py", "picture.py",
                "clips.py", "titles.py", "speakers.py", "content.py", "sounds.py", "topics.py", "logo.py", "retakes.py", "rhythm.py", "ai.py",

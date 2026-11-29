@@ -24,6 +24,7 @@
 ### Fixed
 
 - On a laptop, or with enlarged text in Windows' display settings, the window was taller than the screen and the last workflows in the menu could not be reached. The window now opens to fit the screen (filling it when it is smaller than the usual size); in a low window the menu, the header and the log take less room, the menu scrolls when it still does not fit, and descriptions wrap to the width there is.
+- Titles: on a video with no Rough Cut timeline (an episode already cut in Resolve and exported), making the name titles again took the topic titles, the corner logo and the markers off the timeline. They now stay, as they already did on a Rough Cut timeline.
 
 ## 0.4.0 - 2026-11-25
 
