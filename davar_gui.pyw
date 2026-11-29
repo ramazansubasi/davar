@@ -444,7 +444,7 @@ class TranscribePage(Page):
     description = N_("Transcribes the speech once, word by word with timing, and saves it next to the "
                      "video. The later workflows use this; the same video is not transcribed again.")
     key = "transcribe"
-    general = ("srt", "text", "model")  # the speech language is kept apart: other pages read it too
+    general = ("srt", "text", "model", "use_card")  # the speech language is kept apart: other pages read it too
 
     def build(self, parent):
         settings = i18n.load_settings()
@@ -453,6 +453,7 @@ class TranscribePage(Page):
         self.model = tk.StringVar(value="small")
         self.speech = tk.StringVar(value=settings.get("speech_language", "tr"))
         self.force = tk.BooleanVar(value=False)
+        self.use_card = tk.BooleanVar(value=True)
 
         g = self.card(parent, None, _("Status"))
         self.saved_status = ttk.Label(g, text="", style="Card.TLabel", wraplength=700, justify="left")
@@ -485,6 +486,11 @@ class TranscribePage(Page):
                   style="CardMuted.TLabel").pack(side="left")
         ttk.Checkbutton(g, text=_("Transcribe again even if a transcript is saved"), variable=self.force,
                         style="Card.TCheckbutton").grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.card_box = ttk.Checkbutton(g, text=_("Use the NVIDIA graphics card"), variable=self.use_card,
+                                        style="Card.TCheckbutton")
+        self.card_box.grid(row=3, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        self.card_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
+        self.card_status.grid(row=4, column=0, columnspan=2, sticky="w")
 
         g = self.card(parent, None, _("Extra files"), _("Made from the transcript; nothing is transcribed again."))
         self.check_row(g, 0, self.srt, _("Subtitle file (.srt)"), _("Uploaded in YouTube Studio → Subtitles"))
@@ -500,6 +506,11 @@ class TranscribePage(Page):
         else:
             self.saved_status.configure(text=_("This video has not been transcribed yet."))
         self.edit_button.configure(state="normal" if saved and not self.app.busy else "disabled")
+        card, why = transcript.graphics_card()
+        self.card_box.configure(state="normal" if card else "disabled")
+        self.card_status.configure(text=_("{name}: about four times quicker than the processor; if it runs out of "
+                                          "memory, the processor carries on.").format(name=card) if card
+                                   else _("Not usable: {reason}").format(reason=why))
         return ""
 
     def _edit_text(self):
@@ -525,7 +536,8 @@ class TranscribePage(Page):
         language = self.speech.get().strip().lower() or "tr"
         i18n.save_setting("speech_language", language)
         return dict(video=self.app.video_path(), folder=self.app.output_folder(), srt=self.srt.get(),
-                    text=self.text.get(), model=self.model.get(), language=language, force=self.force.get())
+                    text=self.text.get(), model=self.model.get(), language=language, force=self.force.get(),
+                    use_card=self.use_card.get())
 
     def run(self, settings, progress):
         return transcript.transcribe(progress=progress, **settings)

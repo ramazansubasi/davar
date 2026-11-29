@@ -114,6 +114,28 @@ class ModelOnDisk(unittest.TestCase):
             self.assertFalse(transcript.model_on_disk("huge"))
 
 
+class GraphicsCard(unittest.TestCase):
+    def test_the_processor_carries_on_when_the_card_fails(self):
+        loaded = []
+
+        def load(model, use_card=True):
+            loaded.append("card" if use_card else "processor")
+            return ("on " + loaded[-1]), ("Quadro" if use_card else None)
+
+        def work(whisper):
+            if whisper == "on card":
+                raise RuntimeError("CUDA failed with error out of memory")
+            return ["words"]
+
+        with mock.patch.object(transcript, "load_model", side_effect=load):
+            self.assertEqual(transcript.on_card_or_processor("small", True, work), (["words"], None))
+        self.assertEqual(loaded, ["card", "processor"])
+
+    def test_a_card_that_works_is_named(self):
+        with mock.patch.object(transcript, "load_model", return_value=("whisper", "Quadro P620")):
+            self.assertEqual(transcript.on_card_or_processor("small", True, lambda w: [w]), (["whisper"], "Quadro P620"))
+
+
 class Loops(unittest.TestCase):
     @staticmethod
     def words(text, start=0.0):

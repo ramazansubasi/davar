@@ -193,9 +193,14 @@ def _transcribe_range(video, start, duration, language):
     raw = run(["ffmpeg", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(video),
                "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"])
     audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
-    model = WhisperModel("small", device="cpu", compute_type="int8")
-    segments, _info = model.transcribe(audio, language=language, word_timestamps=True,
-                                       vad_filter=True, beam_size=3, **transcript.GUARDS)
+    del WhisperModel  # loaded by transcript.load_model, on the graphics card when it can be
+
+    def work(model):
+        segments, _info = model.transcribe(audio, language=language, word_timestamps=True,
+                                           vad_filter=True, beam_size=3, **transcript.GUARDS)
+        return list(segments)
+
+    segments, _card = transcript.on_card_or_processor("small", True, work)
     words = []
     for segment in segments:
         for w in segment.words:

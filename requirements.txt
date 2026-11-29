@@ -2,6 +2,8 @@ numpy>=1.24
 pillow>=10.1
 # For Transcribe and automatic subtitles:
 faster-whisper>=1.0
+# To transcribe on an NVIDIA graphics card (optional, about 1 GB):
+#   pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
 # For finding throat clearing in Rough Cut (comes with faster-whisper):
 onnxruntime>=1.14
 # For locking the frame in Picture:

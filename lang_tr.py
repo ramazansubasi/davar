@@ -950,6 +950,15 @@ TRANSLATIONS = {
     "Drawing the thumbnail": "Kapak görseli çiziliyor",
     "Getting the face model ready": "Yüz modeli hazırlanıyor",
     "Choosing the frame for the cover": "Kapak için kare seçiliyor",
+    "no NVIDIA graphics card was found": "NVIDIA ekran kartı bulunamadı",
+    "the CUDA libraries are missing ({list}); install them with: {command}":
+        "CUDA kütüphaneleri eksik ({list}); şununla kur: {command}",
+    "Ran on   : the graphics card ({name})": "Donanım  : ekran kartı ({name})",
+    "Ran on   : the processor": "Donanım  : işlemci",
+    "Use the NVIDIA graphics card": "NVIDIA ekran kartını kullan",
+    "{name}: about four times quicker than the processor; if it runs out of memory, the processor carries on.":
+        "{name}: işlemciden yaklaşık dört kat hızlı; belleği yetmezse işi işlemci sürdürür.",
+    "Not usable: {reason}": "Kullanılamıyor: {reason}",
     "Taking the other cameras' pictures": "Öteki kameraların görüntüleri alınıyor",
     "Cameras  : {n} stretches taken from the other cameras": "Kameralar: {n} bölüm öteki kameralardan alındı",
     "{name} has no picture.": "{name} dosyasında görüntü yok.",

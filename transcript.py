@@ -9,13 +9,16 @@ write YouTube subtitles (.srt) and a time-stamped text file (.txt).
 
 import argparse
 import json
+import os
+import site
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
 
 import dictionary
-from common import DavarError, format_time, run
+from common import NO_WINDOW, DavarError, format_time, run
 from i18n import _
 from roughcut import FILLER_HINTS, is_filler_sound, plain
 
@@ -30,6 +33,81 @@ MODELS = ("small", "large-v3-turbo")
 # in a long silence. The model is asked not to lean on what it wrote just before (so a mistake
 # cannot feed itself into a loop) and to drop what it hears in a silence of two seconds or more.
 GUARDS = {"condition_on_previous_text": False, "hallucination_silence_threshold": 2.0}
+# the CUDA libraries an NVIDIA graphics card needs, as the pip packages nvidia-cublas-cu12 and
+# nvidia-cudnn-cu12 bring them (or a CUDA 12 install on the PATH)
+CUDA_LIBRARIES = {"cublas": "cublas64_12.dll", "cudnn": "cudnn64_9.dll"}
+CARD_PACKAGES = "pip install nvidia-cublas-cu12 nvidia-cudnn-cu12"
+_card = {}
+
+
+def graphics_card():
+    """(name of the NVIDIA graphics card, None) when transcribing can use it, else (None, why not).
+    Makes the CUDA libraries of the nvidia pip packages findable on the way."""
+    if "state" in _card:
+        return _card["state"]
+    state = (None, _("no NVIDIA graphics card was found"))
+    try:
+        import ctranslate2
+        if ctranslate2.get_cuda_device_count() > 0 and sys.platform != "win32":
+            state = (_card_name(), None)  # elsewhere the CUDA libraries are looked for by the system
+        elif ctranslate2.get_cuda_device_count() > 0:
+            missing = []
+            for part, library in CUDA_LIBRARIES.items():
+                folders = [Path(base) / "nvidia" / part / "bin" for base in
+                           site.getsitepackages() + [site.getusersitepackages()]]
+                folder = next((f for f in folders if (f / library).is_file()), None)
+                if folder is not None:
+                    os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+                    if hasattr(os, "add_dll_directory"):
+                        os.add_dll_directory(str(folder))
+                elif not any((Path(p) / library).is_file() for p in os.environ.get("PATH", "").split(os.pathsep) if p):
+                    missing.append(library)
+            if missing:
+                state = (None, _("the CUDA libraries are missing ({list}); install them with: {command}").format(
+                    list=", ".join(missing), command=CARD_PACKAGES))
+            else:
+                state = (_card_name(), None)
+    except (ImportError, RuntimeError, OSError):
+        pass
+    _card["state"] = state
+    return state
+
+
+def _card_name():
+    try:
+        done = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True,
+                              timeout=10, creationflags=NO_WINDOW)
+        return done.stdout.decode("utf-8", "replace").strip().splitlines()[0] or "NVIDIA"
+    except (OSError, IndexError, subprocess.TimeoutExpired):
+        return "NVIDIA"
+
+
+def load_model(model, use_card=True):
+    """The speech model, on the NVIDIA graphics card when `use_card` and it can be used there, else on
+    the processor: (model, the card's name or None)."""
+    from faster_whisper import WhisperModel
+    card = graphics_card()[0] if use_card else None
+    if card:
+        try:
+            return WhisperModel(model, device="cuda", compute_type="int8"), card
+        except (RuntimeError, ValueError, OSError):
+            pass  # too little memory on the card, say: the processor does it
+    return WhisperModel(model, device="cpu", compute_type="int8"), None
+
+
+def on_card_or_processor(model, use_card, work):
+    """Run `work(whisper)` with the model on the graphics card when it can be, and once more on the
+    processor if the card fails half way (out of memory, a library): (what work returned, the card's
+    name or None)."""
+    whisper, card = load_model(model, use_card)
+    if card is None:
+        return work(whisper), None
+    try:
+        return work(whisper), card
+    except RuntimeError:
+        del whisper
+        whisper, _none = load_model(model, use_card=False)
+        return work(whisper), None
 
 LOOP_LISTED = 4  # a word or a few said this many times in a row are listed to be checked
 LOOP_CUT = 8  # this many times nobody says them: a loop of the model, only the first is kept
@@ -217,8 +295,9 @@ def model_on_disk(model):
 
 
 def transcribe(video, folder=None, srt=False, text=False, language="tr", model="small",
-               force=False, progress=None):
-    """Transcribe the speech and save it. A valid saved transcript is reused unless `force`."""
+               force=False, use_card=True, progress=None):
+    """Transcribe the speech and save it. A valid saved transcript is reused unless `force`. With
+    `use_card` an NVIDIA graphics card does the work when it can (see graphics_card)."""
     def step(percent, message):
         if progress:
             progress(percent, message)
@@ -228,6 +307,7 @@ def transcribe(video, folder=None, srt=False, text=False, language="tr", model="
         raise DavarError(_("file not found: {path}").format(path=video))
     record = None if force else load(video, folder)
     reused = record is not None
+    card = None
     if record is None:
         try:
             from faster_whisper import WhisperModel
@@ -240,26 +320,31 @@ def transcribe(video, folder=None, srt=False, text=False, language="tr", model="
         if duration < 1:
             raise DavarError(_("no audio was found in the video."))
         step(4, _("Loading the model") if model_on_disk(model) else _("Loading the model (downloaded on first use)"))
-        whisper = WhisperModel(model, device="cpu", compute_type="int8")
-        # Whisper usually skips hesitations; the hint makes it write "uh / um" down too,
-        # so hesitations found in the audio can be checked against the transcript
-        segments, _info = whisper.transcribe(audio, language=language, vad_filter=True, beam_size=3,
-                                             word_timestamps=True, hotwords=FILLER_HINTS.get(language),
-                                             **GUARDS)
-        words = []
-        for segment in segments:  # progress moves as segments arrive
-            for w in segment.words or []:
-                piece = w.word.strip()
-                if not piece:
-                    continue
-                # join split pieces such as "10" + ".000" or "Tuzla" + "'da"
-                if words and not piece[0].isalnum():
-                    words[-1] = [words[-1][0] + piece, words[-1][1], round(w.end, 2)]
-                else:
-                    words.append([piece, round(w.start, 2), round(w.end, 2)])
-            step(4 + 94 * min(segment.end / duration, 1.0),
-                 _("Transcribing ({done} / {total})").format(done=format_time(segment.end),
-                                                            total=format_time(duration)))
+        del WhisperModel  # loaded by load_model, on the graphics card or the processor
+
+        def work(whisper):
+            # Whisper usually skips hesitations; the hint makes it write "uh / um" down too,
+            # so hesitations found in the audio can be checked against the transcript
+            segments, _info = whisper.transcribe(audio, language=language, vad_filter=True, beam_size=3,
+                                                 word_timestamps=True, hotwords=FILLER_HINTS.get(language),
+                                                 **GUARDS)
+            words = []
+            for segment in segments:  # progress moves as segments arrive
+                for w in segment.words or []:
+                    piece = w.word.strip()
+                    if not piece:
+                        continue
+                    # join split pieces such as "10" + ".000" or "Tuzla" + "'da"
+                    if words and not piece[0].isalnum():
+                        words[-1] = [words[-1][0] + piece, words[-1][1], round(w.end, 2)]
+                    else:
+                        words.append([piece, round(w.start, 2), round(w.end, 2)])
+                step(4 + 94 * min(segment.end / duration, 1.0),
+                     _("Transcribing ({done} / {total})").format(done=format_time(segment.end),
+                                                                total=format_time(duration)))
+            return words
+
+        words, card = on_card_or_processor(model, use_card, work)
         if not words:
             raise DavarError(_("no speech was found."))
         words, loops = find_loops(words, language)
@@ -277,7 +362,7 @@ def transcribe(video, folder=None, srt=False, text=False, language="tr", model="
         write_text(record, target / (video.stem + "_transcript.txt"))
         files.append(target / (video.stem + "_transcript.txt"))
     step(100, _("Finished"))
-    return {"output": files[-1], "files": files, "record": record, "reused": reused}
+    return {"output": files[-1], "files": files, "record": record, "reused": reused, "card": card}
 
 
 def report(r):
@@ -289,6 +374,9 @@ def report(r):
             model=record["model"]) + ("  — " + _("saved transcript reused") if r["reused"] else ""),
         _("Note     : written automatically; check names and numbers before publishing"),
     ]
+    if not r["reused"]:
+        out.insert(1, _("Ran on   : the graphics card ({name})").format(name=r["card"]) if r.get("card")
+                   else _("Ran on   : the processor"))
     loops = record.get("loops") or []
     if loops:
         out.append(_("Check    : {n} places where the speech model may have written the same words "

@@ -137,6 +137,8 @@ Konuşmayı kelime kelime zamanlarıyla yazıya döker ve videonun yanına `<vid
 
 Yazıya dökme bilgisayarında, Whisper modeliyle yapılır; internete bir şey gönderilmez (model ilk kullanımda bir kez indirilir). **Doğruluk** iki seçenek sunar: `small` hızlıdır (4 çekirdekli bir işlemcide videonun süresinin yaklaşık üçte biri); `large-v3-turbo` (1,6 GB) özel adları ve Türkçe ekleri çok daha sık doğru yazar, yaklaşık videonun süresi kadar sürer. İkisi de özel adlarda ve sayılarda hata yapar; yayınlamadan önce denetle. Her Whisper modeli zaman zaman söylenmemiş bir şey yazar, örneğin bir kelimeyi yüzlerce kez; Davar böyle bir döngünün yalnızca ilkini bırakır ve nerede olduğunu listeler.
 
+**NVIDIA ekran kartında.** **NVIDIA ekran kartını kullan** işaretliyse (varsayılan), İlk Analiz ve Sosyal Klipler'in altyazıları yapılabildiğinde kartta çalışır; kayıt penceresi işi hangisinin yaptığını yazar. Bunun için CUDA 12 kütüphaneleri gerekir; iki pip paketi olarak gelirler (yaklaşık 1 GB indirme): `pip install nvidia-cublas-cu12 nvidia-cudnn-cu12`; eksiklerse sayfa söyler. Ekranı da süren 2 GB'lık bir Quadro P620'de, Türkçe bir söyleşi programının 5 dakikası `large-v3-turbo` ile 4 çekirdekli işlemcideki 161 saniye yerine 48 saniyede, `small` ile 100 saniye yerine 30 saniyede yazıldı. Kartın belleği yetmezse işi işlemci yapar.
+
 ### Metni düzeltme ve kişisel sözlük
 
 **Metni düzelt** penceresinde metin satır satır gelir; satırı dinleyip düzeltir, Enter ile sonrakine geçersin. Kaydedince altyazı ve metin dosyaları da yenilenir.
