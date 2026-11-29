@@ -39,7 +39,8 @@ Bu dökümden YouTube'a yükleme için şunları hazırla. YALNIZCA aşağıdaki
   "description": "YouTube açıklaması",
   "chapters": [{{"time": "0:00", "title": "bölüm başlığı", "kj": "EKRAN YAZISI"}}],
   "tags": ["etiket"],
-  "clips": [{{"start": "12:30", "end": "13:25", "headline": "klip başlığı", "lines": ["“KLİBİN ÜSTÜNE", "YAZILACAK SÖZ”"], "why": "neden ilgi çeker"}}]
+  "clips": [{{"start": "12:30", "end": "13:25", "headline": "klip başlığı", "lines": ["“KLİBİN ÜSTÜNE", "YAZILACAK SÖZ”"], "why": "neden ilgi çeker"}}],
+  "thumbnail": [{{"text": "KAPAK YAZISI", "time": "12:30"}}]
 }}
 
 Kurallar:
@@ -50,6 +51,7 @@ Kurallar:
 - Etiketler: 10-15 tane.
 - Klipler: 3-5 tane; her biri 30-90 saniye; kendi başına anlaşılan ve güçlü bir sözle başlayan bir bölüm. Başlangıç ve bitişi dökümdeki satır zamanlarından seç.
 - Her klibin "lines" alanı, dikey klibin üstüne yazılacak manşettir: klipte söylenen en çarpıcı söz, tırnak içinde, büyük harfle, iki satıra bölünmüş; her satır en çok 24 karakter.
+- "thumbnail": YouTube kapak görselinin üstüne yazılacak üç ayrı öneri; her biri 2-5 sözcük, en çok 28 karakter, büyük harfle, başlığı tekrarlamasın. "time", konuşanın yüzünün bu yazıya uyduğu bir satırın zamanıdır.
 - Dökümde yanlış yazılmış sözcükleri, özellikle özel adları, doğru yazımıyla kullan.
 - Bilgi uydurma; yalnızca dökümde söylenenlere dayan.
 
@@ -59,6 +61,7 @@ Döküm:
                     "notes": "Notlar"},
         "texts": {"titles": "BAŞLIK ÖNERİLERİ", "description": "AÇIKLAMA", "chapters": "Bölümler:",
                   "tags": "ETİKETLER", "summary": "ÖZET", "clips": "SOSYAL KLİP ADAYLARI",
+                  "thumbnail": "KAPAK YAZISI ÖNERİLERİ",
                   "on_timeline": "Çizelgede", "in_video": "Videoda (Sosyal Klipler'e yazılacak zamanlar)",
                   "timeline_note": "Zamanlar Kaba Kurgu çizelgesine göredir; bitmiş videoyla örtüşür."},
     },
@@ -74,7 +77,8 @@ From this transcript prepare the following for the upload. Answer ONLY in the fo
   "description": "the YouTube description",
   "chapters": [{{"time": "0:00", "title": "chapter title", "kj": "ON-SCREEN TITLE"}}],
   "tags": ["tag"],
-  "clips": [{{"start": "12:30", "end": "13:25", "headline": "clip headline", "lines": ["“THE WORDS WRITTEN", "ON THE CLIP”"], "why": "why it draws attention"}}]
+  "clips": [{{"start": "12:30", "end": "13:25", "headline": "clip headline", "lines": ["“THE WORDS WRITTEN", "ON THE CLIP”"], "why": "why it draws attention"}}],
+  "thumbnail": [{{"text": "THUMBNAIL TEXT", "time": "12:30"}}]
 }}
 
 Rules:
@@ -85,6 +89,7 @@ Rules:
 - Tags: 10-15.
 - Clips: 3-5; each 30-90 seconds; a passage that stands on its own and opens with a strong sentence. Take the start and end from the times of the transcript lines.
 - The "lines" of each clip are the headline written on the vertical clip: the most striking words said in it, in quotation marks, in capitals, split into two lines of at most 24 characters each.
+- "thumbnail": three different texts to write on the YouTube thumbnail; each 2-5 words, at most 28 characters, in capitals, not repeating the title. "time" is the time of a line where the speaker's face suits the text.
 - Where the transcript misspells words, proper names above all, use the right spelling.
 - Do not invent anything; rely only on what is said in the transcript.
 
@@ -94,6 +99,7 @@ Transcript:
                     "notes": "Notes"},
         "texts": {"titles": "TITLE SUGGESTIONS", "description": "DESCRIPTION", "chapters": "Chapters:",
                   "tags": "TAGS", "summary": "SUMMARY", "clips": "SOCIAL CLIP CANDIDATES",
+                  "thumbnail": "THUMBNAIL TEXTS",
                   "on_timeline": "On the timeline", "in_video": "In the video (the times for Social Clips)",
                   "timeline_note": "Times are on the Rough Cut timeline; they match the finished video."},
     },
@@ -242,11 +248,20 @@ def parse_answer(text, length):
             clips.append({"start": start, "end": min(end, length), "headline": headline,
                           "lines": _texts(clip.get("lines"))[:2] if clip.get("lines") else two_lines(headline),
                           "why": str(clip.get("why", "")).strip()})
+    thumbnail = []  # texts for the thumbnail, each with the moment of the timeline it suits (or None)
+    for item in answer.get("thumbnail") or []:
+        text = str(item.get("text", "") if isinstance(item, dict) else item).strip()
+        try:
+            at = _time(item["time"]) if isinstance(item, dict) and item.get("time") not in (None, "") else None
+        except DavarError:
+            at = None
+        if text:
+            thumbnail.append({"text": text, "time": at if at is not None and 0 <= at < length else None})
     # the on-screen titles of the chapters, for the topic titles; not the opening chapter
     topics = [(at, screen.get(at, title)) for at, title in kept[1:]]
     return {"titles": _texts(answer.get("titles"))[:10], "summary": str(answer.get("summary") or "").strip(),
             "description": str(answer.get("description") or "").strip(), "chapters": kept,
-            "tags": _texts(answer.get("tags")), "clips": clips, "topics": topics}
+            "tags": _texts(answer.get("tags")), "clips": clips, "topics": topics, "thumbnail": thumbnail[:5]}
 
 
 def write_texts(path, answer, parts, fps, language="tr", on_timeline=True):
@@ -257,6 +272,8 @@ def write_texts(path, answer, parts, fps, language="tr", on_timeline=True):
     if answer["chapters"]:
         out += [labels["chapters"]] + [f"{clock(at)} {title}" for at, title in answer["chapters"]] + [""]
     out += [labels["tags"], ", ".join(answer["tags"]), "", labels["summary"], answer["summary"], ""]
+    if answer.get("thumbnail"):
+        out += [labels["thumbnail"]] + [f"{n}. {item['text']}" for n, item in enumerate(answer["thumbnail"], 1)] + [""]
     if answer["clips"]:
         out.append(labels["clips"])
         for n, clip in enumerate(answer["clips"], 1):

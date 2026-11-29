@@ -12,7 +12,7 @@ Adı iki yere selam veriyor: **Da**Vinci **R**esolve'a ve bu işin Türkiye'deki
 
 ## İş akışları
 
-On iş akışından yedisi çalışıyor, üçü planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
+On iş akışından sekizi çalışıyor, ikisi planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
 
 | No | İş akışı | Durum | Ne yapar |
 |---|---|---|---|
@@ -25,7 +25,7 @@ On iş akışından yedisi çalışıyor, üçü planlandı. Menünün en üstü
 | 07 | Yazılar | çalışıyor | Konuşmacı adı ve unvanı, bir de konuşulan gündem için saydam zeminli, yumuşak giriş-çıkışlı KJ (alt bant) videoları üretir ve zaman çizelgesine yerleştirir |
 | 08 | Görsel Malzeme | planlandı | Araya girecek fotoğraf ve belgelerin yerleşimi |
 | 09 | Sosyal Klipler | çalışıyor | Seçilen aralığı başlık, altyazı ve kapakla dikey Reels / Shorts olarak keser |
-| 10 | Yayın | planlandı | Kapak görselinin yazısı ve görüntüsü |
+| 10 | Yayın | çalışıyor | YouTube kapak görselini iyi bir kareye çizer ve yükleme sayfasını yazar: başlık, bölümleriyle açıklama, etiketler, altyazı dosyası |
 
 Orijinal videoya hiçbir iş akışı dokunmaz. Resolve'un **ücretsiz sürümüyle** çalışır: Davar Resolve'u dışarıdan yönetmez, Resolve'un içe aktardığı dosyalar üretir.
 
@@ -263,9 +263,18 @@ Altyazı için İlk Analiz'in metni kullanılır; analiz yoksa seçilen aralık 
 
 **Konuşanı izleme.** Dikey kadraj yan yana oturan iki kişiden birini gösterir; ortadan alınırsa ikisi de yarım kalır. **Konuşanı izle** işaretliyken kadraj, ikinci bir kameranın yapacağı gibi konuşan kişiye geçer: kimin ne zaman konuştuğu dökümden (her birinin kendi mikrofonu varsa iki mikrofondan, kelime kelime), kimin nerede oturduğu görüntüden alınır; konuşan, dinleyenden daha çok kıpırdar. Geçiş, yeni konuşan söze başlamadan çeyrek saniye önce yapılır; klibin başında ya da sonunda bir buçuk saniyeden kısa kalacak çekim yapılmaz. Görüntü kimin nerede oturduğunu göstermezse kaydırıcıdaki kadraj kullanılır ve kayıt penceresi bunu söyler. Döküm gerekir; tek geniş çekimde birlikte görünen iki kişi için yapılmıştır.
 
+## 10 Yayın
+
+YouTube Studio'nun istediği her şey, İçerik Analizi'nin metinlerinden (önce onu çalıştır):
+
+- **Kapak görseli** (`<video>_thumbnail.jpg`, 1280x720 ve 2 MB'den küçük). Davar, İçerik Analizi'nin kapak için seçtiği anların ve her bölümle klibin başlangıcından biraz sonrasının çevresinde net, kıpırtısız kareler arar ve en iyi altısını gösterir; başka birine tıklamazsan en iyisi alınır. Yazı, İçerik Analizi'nin üç önerisinden biri ya da senin yazdığın, resmin alt kısmında, yüzlerin altında ve sakin yanında, büyük harfle durur; son satırı Yazılar sayfasında ayarlanan rengin bandı üstündedir, orada seçilen logo da üst köşeye gelir.
+- **Yükleme sayfası** (`<video>_publish.txt`): seçtiğin başlık, olduğu gibi yapıştırılacak tek parça hâlinde bölümleriyle açıklama, etiketler, altyazı dosyasının ve kapak görselinin yeri. Metinler Kaba Kurgu çizelgesine göreyse altyazı da onunkidir. YouTube'un sınırlarına göre denetlenir: en çok 100 karakterlik başlık, `<` ya da `>` içermeyen en çok 5000 karakterlik açıklama, toplam en çok 500 karakterlik etiketler, ilki 0:00'da en az üç bölüm.
+
+Hiçbir şey yüklenmez: bunun için bir Google hesabının anahtarı gerekirdi. İçerik Analizi artık üç kapak yazısı da ister; daha önce yazılmış metinlerde onların yerine bölümlerin ekran yazıları önerilir.
+
 ## Tam Süreç
 
-İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, döndüğünde zaman çizelgesi, YouTube metinleri, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki ayarları kullanır; onları orada bir kez ayarla, Davar hatırlar. Varsayılan olarak İlk Analiz, Kaba Kurgu, İçerik Analizi, Yazılar ve Sosyal Klipler çalışır; Ses ve Görüntü de işaretlenebilir, o zaman sonraki adımlar onların yazdığı videoyla çalışır.
+İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, döndüğünde zaman çizelgesi, YouTube metinleri, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki ayarları kullanır; onları orada bir kez ayarla, Davar hatırlar. Varsayılan olarak İlk Analiz, Kaba Kurgu, İçerik Analizi, Yazılar, Sosyal Klipler ve Yayın çalışır; Ses ve Görüntü de işaretlenebilir, o zaman sonraki adımlar onların yazdığı videoyla çalışır.
 
 Çalışırken hiçbir şey sorulmaz:
 
@@ -273,6 +282,7 @@ Altyazı için İlk Analiz'in metni kullanılır; analiz yoksa seçilen aralık 
 - **İçerik Analizi** kuruluysa Claude Code'a sorar. O yoksa istem yalnızca kopyalanır; bu durumda Yazılar bölüm, Sosyal Klipler aday bulamaz.
 - **Yazılar** sayfasına yazılan isimleri üretir, İçerik Analizi'nin az önce yazdığı bölümleri gündem KJ'si olarak alır (orada **Gündem KJ'leri** işaretliyse) ve logoyu köşesine koyar.
 - **Sosyal Klipler** İçerik Analizi'nin tüm adaylarını, sayfasındaki üst satır, kadraj ve eklerle üretir.
+- **Yayın** kapak görselini en iyi kareye, önerilen ilk yazıyla çizer ve yükleme sayfasını önerilen ilk başlıkla yazar; sonra sayfasında başkalarını seçip Başlat'a yeniden basabilirsin.
 
 Çalışamayan bir adım (henüz döküm yok, sayfasında bir şey ayarlanmamış) atlanır, ötekiler devam eder. Ses, Görüntü ya da İlk Analiz başarısız olursa geri kalanlar durur, çünkü onun ürettiğiyle çalışırlar. **Bu adımdan sonra dur**, süreci o an çalışan adım bitince bitirir. Her adımın durumu yanında görünür, kayıt penceresi her birinin ne yaptığını tutar ve sonunda bir özet gelir.
 

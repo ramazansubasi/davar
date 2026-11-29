@@ -12,7 +12,7 @@ The name nods to two things: **Da**Vinci **R**esolve, and *Katır* ("mule"), İl
 
 ## Workflows
 
-Seven of the ten workflows work; three are planned. **Full Process**, at the top of the menu, runs them one after the other.
+Eight of the ten workflows work; two are planned. **Full Process**, at the top of the menu, runs them one after the other.
 
 | No | Workflow | Status | What it does |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Seven of the ten workflows work; three are planned. **Full Process**, at the top
 | 07 | Titles | works | Makes a transparent lower third with a soft entrance and exit for a speaker's name and title, and for the topic being talked about, and places them on the timeline |
 | 08 | Visual Assets | planned | Places photos and documents to cut in |
 | 09 | Social Clips | works | Cuts a chosen range into a vertical Reels / Shorts video with headline, subtitles and cover |
-| 10 | Publish | planned | Thumbnail text and picture |
+| 10 | Publish | works | Draws the YouTube thumbnail on a good frame and writes the upload sheet: title, description with chapters, tags, subtitle file |
 
 No workflow modifies your original video. Davar works with the **free version** of Resolve: it does not remote-control Resolve, it writes files that Resolve imports.
 
@@ -269,9 +269,18 @@ Subtitles use the transcript when there is one; otherwise the chosen range is tr
 
 **Following the speaker.** A vertical frame shows one of two people sitting side by side, and the centre shows half of each. With **Follow whoever speaks** ticked, the frame cuts to whoever is speaking, as a second camera would: who speaks when is taken from the transcript (word by word from the two microphones, when each has one), and where each of them sits from the picture, since whoever speaks moves more than whoever listens. The cut comes a quarter of a second before the new speaker begins; a shot shorter than a second and a half at the start or end of a clip is not made. When the picture does not tell where they sit, the slider's framing is used and the log says so. It needs the transcript, and is meant for two people filmed together in one wide shot.
 
+## 10 Publish
+
+Everything YouTube Studio asks for, from the texts of Content Analysis (run it first):
+
+- **The thumbnail** (`<video>_thumbnail.jpg`, 1280x720 and under 2 MB). Davar looks for sharp, still frames around the moments Content Analysis chose for the thumbnail and a little after the start of each chapter and clip, and shows the six best; the best is taken unless you click another. The text, one of Content Analysis's three suggestions or your own, stands low in the picture, below the faces, on its calmer side, in capitals; its last line is on a band of the colour set on the Titles page, and the logo chosen there goes in the top corner.
+- **The upload sheet** (`<video>_publish.txt`): the title you choose, the description with its chapters in one block to paste as it is, the tags, and where the subtitle file and the thumbnail are. The subtitles are those of the Rough Cut timeline when the texts follow it. It is checked against YouTube's limits: a title of at most 100 characters, a description of at most 5000 without `<` or `>`, tags of at most 500 characters together, at least three chapters with the first at 0:00.
+
+Nothing is uploaded: that would need a key of a Google account. Content Analysis now also asks for the three thumbnail texts; with texts written before, the on-screen titles of the chapters are offered instead.
+
 ## Full Process
 
-Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Content Analysis, Titles and Social Clips; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
+Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Content Analysis, Titles, Social Clips and Publish; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
 
 Nothing is asked while it runs:
 
@@ -279,6 +288,7 @@ Nothing is asked while it runs:
 - **Content Analysis** asks Claude Code when it is installed. Without it the prompt is only copied, so the Titles get no chapters and Social Clips no candidates.
 - **Titles** makes the names written on its page, takes the chapters Content Analysis has just written as topic titles (when **Topic titles** is ticked there) and puts the logo in its corner.
 - **Social Clips** makes every candidate of Content Analysis, with the kicker, framing and extras set on its page.
+- **Publish** draws the thumbnail on the best frame with the first suggested text and writes the upload sheet with the first suggested title; choose others on its page afterwards and press Start again.
 
 A step that cannot run (no transcript yet, nothing set on its page) is skipped and the others go on. When Audio, Picture or Transcribe fails, the rest stop, as they work on what it makes. **Stop after this step** ends the process once the step under way is done. Each step's status is shown beside it, the log keeps what each did, and a summary comes at the end.
 

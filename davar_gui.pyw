@@ -32,6 +32,7 @@ import i18n  # noqa: E402
 import logo as corner_logo  # noqa: E402
 import memory  # noqa: E402
 import picture  # noqa: E402
+import publish  # noqa: E402
 import rhythm  # noqa: E402
 import roughcut  # noqa: E402
 import speakers  # noqa: E402
@@ -1864,15 +1865,172 @@ class VisualAssetsPage(Planned):
     needs = N_("The scope of this workflow is not settled yet; the others come first.")
 
 
-class PublishPage(Planned):
+class PublishPage(Page):
     name = N_("Publish")
-    description = N_("Gathers the texts and files needed before uploading to YouTube. The description, "
-                     "chapters, titles and tags are already written by Content Analysis.")
-    will_do = (
-        N_("Suggests text and a frame for the thumbnail."),
-        N_("Makes the thumbnail picture."),
-    )
-    needs = N_("The texts of Content Analysis.")
+    description = N_("Draws the YouTube thumbnail on a good frame of the video and writes what is pasted into "
+                     "YouTube Studio into one sheet: the title, the description with its chapters, the tags and "
+                     "the subtitle file, checked against YouTube's limits. The texts are those of Content Analysis.")
+    key = "publish"
+    general = ("logo_on",)
+    per_video = ("title", "thumb_text", "thumb_time")
+    SHOWN_WIDTH = 200  # pixels; the frames to choose from are shown this wide
+
+    def build(self, parent):
+        self.title = tk.StringVar()
+        self.thumb_text = tk.StringVar()
+        self.thumb_time = tk.StringVar()
+        self.logo_on = tk.BooleanVar(value=True)
+        self.found = None  # (video, frames) of the last look for frames
+        self.known = None  # (content file, its time, what it holds)
+        self.pictures = []  # the images on the page; tk shows them only while they are kept
+        self.preview_image = None
+
+        g = self.card(parent, None, _("Title and thumbnail text"),
+                      _("The suggestions of Content Analysis: choose one or write your own."))
+        g.columnconfigure(1, weight=1)
+        self.title_box = ttk.Combobox(g, textvariable=self.title)
+        self.text_box = ttk.Combobox(g, textvariable=self.thumb_text)
+        for row, (label, box, hint) in enumerate(((_("Title"), self.title_box, _("at most 100 characters")),
+                                                  (_("Thumbnail text"), self.text_box, _("a few words")))):
+            ttk.Label(g, text=label, style="Card.TLabel").grid(row=row, column=0, sticky="w", pady=(8, 0))
+            box.grid(row=row, column=1, sticky="ew", padx=(12, 0), pady=(8, 0))
+            ttk.Label(g, text=hint, style="CardMuted.TLabel").grid(row=row, column=2, sticky="w", padx=(12, 0),
+                                                                   pady=(8, 0))
+
+        g = self.card(parent, None, _("Frame"),
+                      _("Start looks for sharp, still frames around the moments Content Analysis chose for the "
+                        "thumbnail and the starts of its chapters and clips, and draws the thumbnail on the best. "
+                        "Click another frame and press Start again."))
+        self.frames_box = ttk.Frame(g, style="Card.TFrame")
+        self.frames_box.pack(anchor="w", pady=(8, 0))
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.pack(anchor="w", fill="x", pady=(8, 0))
+        ttk.Label(row, text=_("Time in the video"), style="Card.TLabel").pack(side="left")
+        ttk.Entry(row, textvariable=self.thumb_time, width=12).pack(side="left", padx=(12, 0))
+        ttk.Label(row, text=_("empty: the best frame"), style="CardMuted.TLabel").pack(side="left", padx=(12, 0))
+        ttk.Button(row, text=_("Look again"), command=self._look_again).pack(side="left", padx=(12, 0))
+
+        g = self.card(parent, None, _("Thumbnail"),
+                      _("1280x720 and under 2 MB, as YouTube asks. The text stands low in the picture, below the "
+                        "faces, on its calmer side; the last line is on a band of the colour of the Titles page."))
+        self.check_row(g, 0, self.logo_on, _("Logo in the corner"), _("the logo chosen on the Titles page"))
+        self.preview = tk.Label(g, bg=CARD, bd=0)
+        self.preview.grid(row=1, column=0, columnspan=2, sticky="w", pady=(10, 0))
+
+    def _titles_page(self):
+        return next(p for p in self.app.pages if isinstance(p, TitlesPage))
+
+    def _saved(self):
+        """What Content Analysis wrote for the selected video, or None."""
+        try:
+            path = publish.content_file(self.app.video_path(), self.app.output_folder())
+            if not path.is_file():
+                return None
+            stamp = path.stat().st_mtime
+            if self.known is None or self.known[:2] != (path, stamp):
+                self.known = (path, stamp, publish.load(self.app.video_path(), self.app.output_folder()))
+            return self.known[2]
+        except (DavarError, OSError):
+            return None
+
+    def missing(self):
+        video = self.app.video_path()
+        if not video.is_file():
+            return ""
+        if self.found and self.found[0] != video:
+            self._show_frames(None)
+        saved = self._saved()
+        if saved is None:
+            return _("Run Content Analysis first")
+        titles_found, texts_found = list(saved.get("titles") or []), publish.suggestions(saved)
+        self.title_box.configure(values=titles_found)
+        self.text_box.configure(values=texts_found)
+        if not self.title.get().strip() and titles_found:
+            self.title.set(titles_found[0])
+        if not self.thumb_text.get().strip() and texts_found:
+            self.thumb_text.set(texts_found[0])
+        return ""
+
+    def forget(self):
+        """Leave the texts and the frame to be taken anew from what Content Analysis has just written."""
+        for variable in (self.title, self.thumb_text, self.thumb_time):
+            variable.set("")
+        self._show_frames(None)
+
+    def _look_again(self):
+        self.thumb_time.set("")
+        self._show_frames(None)
+        self.app.log(_("Press Start to look for frames again."))
+
+    def read_settings(self):
+        video = self.app.video_path()
+        moment = self.thumb_time.get().strip()
+        page = self._titles_page()
+        logo = page.logo.get().strip() if self.logo_on.get() else ""
+        saved = self.app.transcript()
+        return dict(video=video, folder=self.app.output_folder(), text=self.thumb_text.get(), title=self.title.get(),
+                    moment=parse_time(moment) if moment else None,
+                    frames=self.found[1] if self.found and self.found[0] == video else None,
+                    colour=page.colour.get(), logo=logo if logo and Path(logo).is_file() else None,
+                    language=saved.get("language", "tr") if saved else "tr")
+
+    def run(self, settings, progress):
+        settings = dict(settings)
+        if settings["frames"] is None:  # the frames to choose from are found once for a video
+            settings["frames"] = publish.find_frames(settings["video"], settings["folder"], progress=progress)
+        return publish.make(progress=progress, **settings)
+
+    def finish(self, result):
+        self.found = (self.app.video_path(), result["frames"])
+        self.thumb_time.set(format_time(result["moment"]))
+        self.title.set(result["title"])
+        self.thumb_text.set(result["text"])
+        self._show_frames(result["frames"])
+        from PIL import Image, ImageTk
+        with Image.open(result["thumbnail"]) as image:
+            self.preview_image = ImageTk.PhotoImage(image.resize((480, 270), Image.LANCZOS))
+        self.preview.configure(image=self.preview_image)
+        return result
+
+    def _show_frames(self, frames):
+        """Show the frames to choose from (None: none), the chosen one framed in red."""
+        for widget in self.frames_box.winfo_children():
+            widget.destroy()
+        self.pictures = []
+        if frames is None:
+            self.found = None
+            self.preview.configure(image="")
+            self.preview_image = None
+            return
+        from PIL import ImageTk
+        chosen = self.thumb_time.get().strip()
+        try:
+            at = parse_time(chosen) if chosen else None
+        except DavarError:
+            at = None
+        for n, frame in enumerate(frames):
+            picture = frame["picture"]
+            image = ImageTk.PhotoImage(picture.resize((self.SHOWN_WIDTH,
+                                                       round(self.SHOWN_WIDTH * picture.height / picture.width))))
+            self.pictures.append(image)
+            near = at is not None and abs(frame["time"] - at) < 0.3
+            cell = tk.Frame(self.frames_box, bg=CARD)
+            cell.grid(row=n // 3, column=n % 3, padx=(0, 10), pady=(0, 8))
+            shown = tk.Label(cell, image=image, bd=0, cursor="hand2", highlightthickness=3,
+                             highlightbackground=RED if near else CARD)
+            shown.pack()
+            ttk.Label(cell, text=format_time(frame["time"]), style="CardMuted.TLabel").pack(anchor="w")
+            shown.bind("<Button-1>", lambda _e, frame=frame: self._choose(frame))
+
+    def _choose(self, frame):
+        self.thumb_time.set(format_time(frame["time"]))
+        if self.found:
+            found = self.found
+            self._show_frames(found[1])
+            self.found = found
+
+    def result_text(self, result):
+        return publish.report(result)
 
 
 
@@ -1892,8 +2050,9 @@ class FullProcessPage(Page):
         ("content", N_("asks Claude Code; without it the prompt is only copied")),
         ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
         ("social_clips", N_("makes every clip Content Analysis suggests")),
+        ("publish", N_("the thumbnail on the best frame and the upload sheet")),
     )
-    ON = ("transcribe", "rough_cut", "content", "titles", "social_clips")
+    ON = ("transcribe", "rough_cut", "content", "titles", "social_clips", "publish")
     general = tuple("do_" + key for key, _hint in STEPS)
 
     def build(self, parent):
@@ -2006,6 +2165,8 @@ class FullProcessPage(Page):
             page._take_candidates()
             if not page._ticked():
                 return _("Content Analysis suggested no clips")
+        if key == "publish" and self.fresh_content:
+            page.forget()  # the texts and the frame come from what Content Analysis has just written
         return page.missing()
 
     def _job_ended(self, page, outcome, note=""):

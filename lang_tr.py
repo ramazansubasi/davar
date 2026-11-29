@@ -817,13 +817,72 @@ TRANSLATIONS = {
     "The scope of this workflow is not settled yet; the others come first.":
         "Bu iş akışının kapsamı henüz netleşmedi; önce diğerleri bitecek.",
     "Publish": "Yayın",
-    "Gathers the texts and files needed before uploading to YouTube. The description, "
-    "chapters, titles and tags are already written by Content Analysis.":
-        "YouTube'a yüklemeden önce gereken metinleri ve dosyaları toplar. Açıklama, bölümler, başlıklar "
-        "ve etiketler zaten İçerik Analizi'nde yazılıyor.",
-    "Suggests text and a frame for the thumbnail.": "Kapak görseli (thumbnail) için yazı ve kare önerir.",
-    "Makes the thumbnail picture.": "Kapak görselini hazırlar.",
-    "The texts of Content Analysis.": "İçerik Analizi'nin metinleri.",
+    "Draws the YouTube thumbnail on a good frame of the video and writes what is pasted into YouTube Studio "
+    "into one sheet: the title, the description with its chapters, the tags and the subtitle file, checked "
+    "against YouTube's limits. The texts are those of Content Analysis.":
+        "YouTube kapak görselini videonun iyi bir karesine çizer ve YouTube Studio'ya yapıştırılacakları tek "
+        "bir sayfaya yazar: başlık, bölümleriyle açıklama, etiketler ve altyazı dosyası; hepsi YouTube'un "
+        "sınırlarına göre denetlenir. Metinler İçerik Analizi'nin yazdıklarıdır.",
+    "Title and thumbnail text": "Başlık ve kapak yazısı",
+    "The suggestions of Content Analysis: choose one or write your own.":
+        "İçerik Analizi'nin önerileri: birini seç ya da kendin yaz.",
+    "Title": "Başlık",
+    "at most 100 characters": "en çok 100 karakter",
+    "Thumbnail text": "Kapak yazısı",
+    "a few words": "birkaç sözcük",
+    "Frame": "Kare",
+    "Start looks for sharp, still frames around the moments Content Analysis chose for the thumbnail and the "
+    "starts of its chapters and clips, and draws the thumbnail on the best. Click another frame and press "
+    "Start again.":
+        "Başlat, İçerik Analizi'nin kapak için seçtiği anların, bölümlerinin ve kliplerinin başlangıçlarının "
+        "çevresinde net ve kıpırtısız kareler arar, kapağı en iyisine çizer. Başka bir kareye tıklayıp "
+        "Başlat'a yeniden basabilirsin.",
+    "Time in the video": "Videodaki zamanı",
+    "empty: the best frame": "boş: en iyi kare",
+    "Look again": "Yeniden ara",
+    "Thumbnail": "Kapak görseli",
+    "1280x720 and under 2 MB, as YouTube asks. The text stands low in the picture, below the faces, on its "
+    "calmer side; the last line is on a band of the colour of the Titles page.":
+        "YouTube'un istediği gibi 1280x720 ve 2 MB'den küçük. Yazı resmin alt kısmında, yüzlerin altında ve "
+        "sakin yanında durur; son satırı Yazılar sayfasındaki rengin bandı üstündedir.",
+    "Logo in the corner": "Köşede logo",
+    "the logo chosen on the Titles page": "Yazılar sayfasında seçilen logo",
+    "Run Content Analysis first": "Önce İçerik Analizi'ni çalıştır",
+    "Press Start to look for frames again.": "Kareleri yeniden aramak için Başlat'a bas.",
+    "the thumbnail on the best frame and the upload sheet": "en iyi kareye kapak görseli ve yükleme sayfası",
+    "Drawing the thumbnail": "Kapak görseli çiziliyor",
+    "Writing the upload sheet": "Yükleme sayfası yazılıyor",
+    "Looking for good frames ({n} of {total})": "İyi kareler aranıyor ({n} / {total})",
+    "run Content Analysis first; the thumbnail and the sheet are made from its texts.":
+        "önce İçerik Analizi'ni çalıştır; kapak ve yükleme sayfası onun metinlerinden yapılır.",
+    "no usable frame was found in the video.": "videoda kullanılabilir bir kare bulunamadı.",
+    "there is no frame at {time} in the video.": "videoda {time} anında kare yok.",
+    "There is no title.": "Başlık yok.",
+    "The title is {n} characters long; YouTube takes at most {most}.":
+        "Başlık {n} karakter; YouTube en çok {most} karakter alır.",
+    "The description is {n} characters long; YouTube takes at most {most}.":
+        "Açıklama {n} karakter; YouTube en çok {most} karakter alır.",
+    "YouTube does not accept < or > in the title or the description.":
+        "YouTube başlıkta ve açıklamada < ya da > kabul etmez.",
+    "The tags are {n} characters together; YouTube takes at most {most}.":
+        "Etiketler toplam {n} karakter; YouTube en çok {most} karakter alır.",
+    "YouTube shows chapters only when there are at least three and the first is at 0:00.":
+        "YouTube bölümleri yalnızca en az üç tane varsa ve ilki 0:00'daysa gösterir.",
+    "No subtitle file was found: tick Subtitles on the Transcribe page, or run Rough Cut, which writes the "
+    "subtitles of the cut.":
+        "Altyazı dosyası bulunamadı: İlk Analiz sayfasında altyazıyı işaretle ya da kesilmiş altyazıyı "
+        "yazan Kaba Kurgu'yu çalıştır.",
+    "The thumbnail is larger than 2 MB; YouTube will refuse it.": "Kapak görseli 2 MB'den büyük; YouTube kabul etmez.",
+    "Everything is within YouTube's limits.": "Hepsi YouTube'un sınırları içinde.",
+    "Thumbnail    : {path} ({kb} KB), the frame at {time}": "Kapak görseli : {path} ({kb} KB), {time} anındaki kare",
+    "Its text     : {text}": "Yazısı        : {text}",
+    "Upload sheet : {path}": "Yükleme sayfası: {path}",
+    "Title        : {title}": "Başlık        : {title}",
+    "Check before uploading:": "Yüklemeden önce bak:",
+    "In YouTube Studio: paste the title, the description and the tags from the sheet, upload the thumbnail "
+    "and, under Subtitles, the subtitle file.":
+        "YouTube Studio'da: başlığı, açıklamayı ve etiketleri sayfadan yapıştır, kapak görselini ve "
+        "Altyazılar bölümünde altyazı dosyasını yükle.",
     # picture
     "Picture": "Görüntü",
     "Reframes the video to 16:9 and holds a tripod shot still. The picture is re-encoded and "
