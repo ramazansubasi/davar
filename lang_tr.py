@@ -651,8 +651,6 @@ TRANSLATIONS = {
     "Corner": "Köşe",
     "Top right": "Sağ üst",
     "Top left": "Sol üst",
-    "Bottom right": "Sağ alt",
-    "Bottom left": "Sol alt",
     "Width": "Genişlik",
     "percent of the picture's width": "görüntü genişliğinin yüzdesi",
     "Choose the logo file": "Logo dosyasını seç",

@@ -250,6 +250,13 @@ class Translations(unittest.TestCase):
         unused = set(lang_tr.TRANSLATIONS) - set(self.source_strings())
         self.assertEqual(unused, set())
 
+    def test_no_string_is_translated_twice(self):
+        import collections
+        tree = ast.parse((ROOT / "lang_tr.py").read_text(encoding="utf-8"))
+        table = next(node for node in ast.walk(tree) if isinstance(node, ast.Dict))
+        twice = [key for key, count in collections.Counter(k.value for k in table.keys).items() if count > 1]
+        self.assertEqual(twice, [], "a later entry silently replaces an earlier one")
+
     def test_translations_keep_the_same_placeholders(self):
         import re
         for english, turkish in lang_tr.TRANSLATIONS.items():
