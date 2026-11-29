@@ -188,6 +188,18 @@ class LowerThird(unittest.TestCase):
         self.assertEqual(opacity(6.0), 0)
 
 
+class OneColour(unittest.TestCase):
+    def test_the_topic_titles_and_the_clip_covers_take_the_channels_colour(self):
+        import clips
+        import topics
+        parts, (x0, y, _x1, _y1) = topics.layers("TAG", "HEADLINE", "LINE", 960, 540, colour=(0, 128, 255))
+        edge = parts["edge"] if isinstance(parts, dict) else parts[2]
+        self.assertEqual(edge.getpixel((x0 + 2, y + 10))[:3], (0, 128, 255))
+        ground, light = clips.cover_colours((200, 20, 40))
+        self.assertEqual(ground, (80, 8, 16))
+        self.assertEqual(light, (228, 138, 148))
+
+
 class NamesOnAWholeVideoTimeline(unittest.TestCase):
     def test_placing_the_names_again_keeps_the_topic_titles_and_the_logo(self):
         import roughcut

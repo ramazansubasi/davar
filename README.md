@@ -232,7 +232,7 @@ Because the times are on the Rough Cut timeline, the chapters match the finished
 
 Makes a lower third for a speaker's name and title: an accent stripe on the left, the name on top, the title below. It opens from the left in half a second and fades out at the end. The output is a video with a transparent background (ProRes 4444, `lowerthird_<name>.mov`); in Resolve you drag it onto the track above the video and need no further effect.
 
-The size and frame rate come from the selected video; the duration, place (left, centre, right) and accent colour can be set.
+The size and frame rate come from the selected video; the duration and place (left, centre, right) can be set. The channel's colour, set under **Logo and colour**, is used for the name and topic titles, the kicker and cover of Social Clips and the band of the Publish thumbnail.
 
 Write one person per line, as `Name | Title`. When people sit on different sides, give a name its own place after the title; the lines without one use the place chosen on the page. The place is on the screen, as the viewer sees it: whoever sits on the left of the picture gets `left`.
 

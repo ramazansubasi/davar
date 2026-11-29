@@ -159,8 +159,10 @@ class Page(ttk.Frame):
             if self.general:
                 ttk.Button(top, text=_("Back to defaults"), command=self._back_to_defaults).pack(
                     side="right", padx=(0, 10))
-            self.status = ttk.Label(top, text="", style="PanelMuted.TLabel")
-            self.status.pack(side="right", padx=14)
+            # why Start cannot be pressed: on a line of its own under the button, so that a narrow
+            # window does not cut it off; shown only when there is a reason
+            self.status = ttk.Label(self, text="", style="PanelMuted.TLabel", justify="right", wraplength=520)
+            self._top = top
         fluid(ttk.Label(self, text=_(self.description), style="PanelMuted.TLabel", wraplength=760, anchor="w",
                         justify="left"), 760).pack(anchor="w", fill="x", pady=(4, 14))
         self.build(self._scroll_area())
@@ -270,6 +272,10 @@ class Page(ttk.Frame):
         reason = _("Choose a video at the top first") if no_video else self.missing()
         self.start_button.configure(state="disabled" if reason else "normal")
         self.status.configure(text=reason)
+        if reason and not self.status.winfo_manager():
+            self.status.pack(after=self._top, anchor="e", pady=(6, 0))
+        elif not reason and self.status.winfo_manager():
+            self.status.pack_forget()
 
     def _start(self):
         try:
@@ -1289,10 +1295,6 @@ class TitlesPage(Page):
                      state="readonly").grid(row=1, column=1, sticky="w", padx=(12, 6), pady=(8, 0))
         ttk.Label(g, text=_("For the names whose line gives no place of its own"),
                   style="CardMuted.TLabel").grid(row=1, column=2, sticky="w", pady=(8, 0))
-        ttk.Label(g, text=_("Accent colour"), style="Card.TLabel").grid(row=2, column=0, sticky="w", pady=(8, 0))
-        ttk.Entry(g, textvariable=self.colour, width=10).grid(row=2, column=1, sticky="w", padx=(12, 6), pady=(8, 0))
-        ttk.Label(g, text=_("Colour of the stripe and the title band; example #E30613"),
-                  style="CardMuted.TLabel").grid(row=2, column=2, sticky="w", pady=(8, 0))
         self.size_note = ttk.Label(g, text="", style="CardMuted.TLabel")
         self.size_note.grid(row=3, column=0, columnspan=3, sticky="w", pady=(10, 0))
 
@@ -1327,9 +1329,9 @@ class TitlesPage(Page):
         self.topic_note.pack(anchor="w", pady=(8, 0))
         self.topics_on.set(False)  # let the card grey out its boxes
 
-        g = self.card(parent, None, _("Logo"),
-                      _("The logo shown on the topic titles, and if you like in a corner of the picture from the "
-                        "start to the end."))
+        g = self.card(parent, None, _("Logo and colour"),
+                      _("The channel's logo and colour. The logo is shown on the topic titles and the thumbnail, and "
+                        "if you like in a corner of the picture from the start to the end."))
         g.columnconfigure(1, weight=1)
         ttk.Label(g, text=_("Logo file"), style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=(8, 0))
         ttk.Entry(g, textvariable=self.logo).grid(row=0, column=1, columnspan=2, sticky="ew", padx=(12, 0),
@@ -1348,6 +1350,12 @@ class TitlesPage(Page):
         ttk.Spinbox(row, textvariable=self.logo_size, from_=3, to=40, increment=1, width=6,
                     format="%.0f").pack(side="left")
         ttk.Label(row, text="  " + _("percent of the picture's width"), style="CardMuted.TLabel").pack(side="left")
+        ttk.Label(g, text=_("Colour"), style="Card.TLabel").grid(row=4, column=0, sticky="w", pady=(14, 0))
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.grid(row=4, column=1, columnspan=3, sticky="w", padx=(12, 0), pady=(14, 0))
+        ttk.Entry(row, textvariable=self.colour, width=10).pack(side="left")
+        ttk.Label(row, text="  " + _("of the name and topic titles, the clips' kicker and cover, and the thumbnail's "
+                                    "band; example #E30613"), style="CardMuted.TLabel").pack(side="left")
         for variable in (self.logo_on, self.logo):
             variable.trace_add("write", lambda *_args: self.refresh_state())
 
@@ -1466,7 +1474,7 @@ class TitlesPage(Page):
                        language=saved.get("language", "tr") if saved else "tr") if names else None,
             topics=dict(rows=topic_rows, tag=self.tag.get().strip() or self._programme(),
                         line=self.topic_line.get(), video=video, folder=self.app.output_folder(),
-                        duration=float(self.topic_duration.get()),
+                        duration=float(self.topic_duration.get()), colour=titles.parse_colour(self.colour.get()),
                         logo=logo if logo and Path(logo).is_file() else None) if topic_rows else None,
             corner=dict(video=video, logo=logo, corner=self.corner.get(), size=float(self.logo_size.get()),
                         folder=self.app.output_folder()) if self.logo_on.get() else None)
@@ -1638,12 +1646,18 @@ class SocialClipsPage(Page):
             return _("Write a headline or a kicker for the intro cover")
         return ""
 
+    def _colour(self):
+        """The colour set on the Titles page, for the kicker and the cover."""
+        page = next(p for p in self.app.pages if isinstance(p, TitlesPage))
+        return titles.parse_colour(page.colour.get())
+
     def read_settings(self):
         video = self.app.video_path()
         saved = self.app.transcript() or {}
         if self._ticked():
             return dict(
                 video=video, folder=self.app.output_folder(), candidates=self._ticked(), kicker=self.kicker.get(),
+                colour=self._colour(),
                 horizontal=float(self.horizontal.get()) / 100, subtitles=self.subtitles.get(),
                 cover=self.cover.get(), words=saved.get("words"), follow=self.follow.get(),
                 language=saved.get("language", i18n.load_settings().get("speech_language", "tr")),
@@ -1653,7 +1667,7 @@ class SocialClipsPage(Page):
             start=self.start.get(), end=self.end.get(), kicker=self.kicker.get(),
             headline=[self.headline1.get(), self.headline2.get()], horizontal=float(self.horizontal.get()) / 100,
             subtitles=self.subtitles.get(), cover=self.cover.get(), words=saved.get("words"),
-            follow=self.follow.get(),
+            follow=self.follow.get(), colour=self._colour(),
             language=saved.get("language", i18n.load_settings().get("speech_language", "tr")),
             parts=self._cut_parts(video) if self.use_cut.get() else None,
         )

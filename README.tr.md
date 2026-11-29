@@ -226,7 +226,7 @@ Zamanlar Kaba Kurgu çizelgesine göre olduğu için bölümler bitmiş videoyla
 
 Konuşmacı adı ve unvanı için KJ (alt bant) üretir: solda vurgu şeridi, üstte ad, altta unvan. Yarım saniyede soldan açılır, sonunda solarak çıkar. Çıktı saydam zeminli bir videodur (ProRes 4444, `lowerthird_<ad>.mov`); Resolve'da videonun üstündeki şeride sürüklersin, ayrıca efekt gerekmez.
 
-Boyut ve kare hızı seçili videodan alınır; süre, yer (sol, orta, sağ) ve vurgu rengi ayarlanabilir.
+Boyut ve kare hızı seçili videodan alınır; süre ve yer (sol, orta, sağ) ayarlanabilir. **Logo ve renk** kartındaki kanal rengi isim ve gündem KJ'lerinde, Sosyal Klipler'in üst yazısıyla kapağında ve Yayın'ın kapak görselindeki bantta kullanılır.
 
 Her satıra bir kişi yazılır: `Ad Soyad | Unvan`. Konuşmacılar farklı yanlarda oturuyorsa unvandan sonra o adın konumunu yaz; konum yazılmayan satırlar sayfada seçili yeri kullanır. Konum, izleyicinin ekranda gördüğü gibidir: görüntünün solunda oturan kişiye `sol` yazılır.
 

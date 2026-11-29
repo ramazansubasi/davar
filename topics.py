@@ -19,7 +19,7 @@ from common import NO_WINDOW, DavarError, two_microphones_note, video_info
 from i18n import _
 from roughcut import plain
 
-RED = (206, 30, 38)
+RED = (227, 6, 19)  # the colour of the edge, the tab and the line, unless another is given
 INK = (26, 31, 40)
 WHITE = (255, 255, 255)
 DIVIDER = (214, 210, 204)
@@ -71,7 +71,7 @@ def _fit(draw, text, weight, size, width, smallest):
     return font, text
 
 
-def layers(tag, headline, line, width=1920, height=1080, logo=None):
+def layers(tag, headline, line, width=1920, height=1080, logo=None, colour=RED):
     """The pieces of the lower third, each a transparent picture of the whole frame:
     shadow, panel, edge, tab, text, logo. Also the box the panel fills."""
     from PIL import Image, ImageDraw, ImageFilter
@@ -104,13 +104,13 @@ def layers(tag, headline, line, width=1920, height=1080, logo=None):
                   width=max(round(3 * sy), 1))
 
     edge = blank()
-    ImageDraw.Draw(edge).rectangle((x0, y, x0 + round(22 * sx), y + h), fill=RED)
+    ImageDraw.Draw(edge).rectangle((x0, y, x0 + round(22 * sx), y + h), fill=colour)
 
     tab = blank()
     if tag:
         draw = ImageDraw.Draw(tab)
         draw.rounded_rectangle((x0, y - round(44 * sy), x0 + tab_width, y + round(10 * sy)), radius=round(10 * sy),
-                               fill=RED)
+                               fill=colour)
         draw.text((x0 + round(32 * sx), y - round(18 * sy)), tag, font=tab_font, fill=WHITE, anchor="lm")
 
     text = blank()
@@ -119,7 +119,7 @@ def layers(tag, headline, line, width=1920, height=1080, logo=None):
     if line:
         line_font, line = _fit(draw, line, "SemiBold", round(25 * sy), room, round(18 * sy))
         draw.text((x0 + round(56 * sx), y + round(62 * sy)), headline, font=head_font, fill=INK, anchor="lm")
-        draw.text((x0 + round(56 * sx), y + round(118 * sy)), line, font=line_font, fill=RED, anchor="lm")
+        draw.text((x0 + round(56 * sx), y + round(118 * sy)), line, font=line_font, fill=colour, anchor="lm")
     else:
         draw.text((x0 + round(56 * sx), y + h // 2), headline, font=head_font, fill=INK, anchor="lm")
 
@@ -192,7 +192,7 @@ def file_name(number, headline):
 
 
 def make_topic(headline, tag="", line="", number=1, video=None, folder=None, duration=DURATION, logo=None,
-               width=1920, height=1080, fps=30.0, progress=None):
+               width=1920, height=1080, fps=30.0, colour=RED, progress=None):
     """Write one transparent lower third for a topic; returns where and how long."""
     try:
         from PIL import Image  # noqa: F401
@@ -212,7 +212,7 @@ def make_topic(headline, tag="", line="", number=1, video=None, folder=None, dur
     if not target.is_dir():
         raise DavarError(_("output folder not found: {path}").format(path=target))
     output = target / file_name(number, headline)
-    parts, box = layers(tag, headline, line, width, height, logo)
+    parts, box = layers(tag, headline, line, width, height, logo, colour)
     frames = round(duration * fps)
     command = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height}",
                "-r", rate, "-i", "-", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le",
@@ -329,7 +329,7 @@ def place_on_timeline(video, made, folder=None):
 
 
 def make_topics(rows, tag="", line="", video=None, folder=None, duration=DURATION, logo=None, timeline=True,
-                progress=None):
+                colour=RED, progress=None):
     """Make a topic title for each line "time | headline | line" and put them on the timeline."""
     topics = parse_topics(rows)
     if not topics:
@@ -341,7 +341,7 @@ def make_topics(rows, tag="", line="", video=None, folder=None, duration=DURATIO
                 progress(((n - 1) * 100 + percent) / len(topics) * (0.95 if timeline else 1.0),
                          _("Drawing the topic title {n} of {count}").format(n=n, count=len(topics)))
         result = make_topic(topic["headline"], tag, topic["line"] if topic["line"] is not None else line, n,
-                            video, folder, duration, logo, progress=step)
+                            video, folder, duration, logo, colour=colour, progress=step)
         made.append({**result, "time": topic["time"]})
     result = {"output": made[0]["output"], "items": made, "font": font_path("ExtraBold")}
     if timeline and video:

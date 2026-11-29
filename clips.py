@@ -37,9 +37,13 @@ WIDTH, HEIGHT = 1080, 1920
 FRAME_Y, FRAME_HEIGHT = 340, 1440  # vertical place and height of the speaker's frame
 COVER_SECONDS = 2.5
 JOIN_FADE = 0.008  # seconds of fade at each join of the pieces, so a cut in a sound does not click
-ACCENT = (227, 6, 19)  # colour of the kicker
-COVER_BACKGROUND = (92, 6, 16)
-COVER_KICKER = (255, 120, 128)
+ACCENT = (227, 6, 19)  # colour of the kicker and the cover's lines, unless another is given
+
+
+def cover_colours(colour):
+    """The cover's ground (the colour, darkened) and its kicker (the colour, lightened)."""
+    return tuple(round(c * 0.4) for c in colour), tuple(round(c + (255 - c) * 0.5) for c in colour)
+
 FONTS = [
     "C:/Windows/Fonts/arialbd.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
@@ -68,30 +72,31 @@ def _centred(draw, y, text, size, colour, max_width=WIDTH - 80):
     return y + int(size * 1.22)
 
 
-def _text_layer(path, kicker, headline):
+def _text_layer(path, kicker, headline, colour=ACCENT):
     """The transparent layer drawn over the video: kicker and headline."""
     from PIL import Image, ImageDraw
     image = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     y = 96
     if kicker:
-        y = _centred(draw, y, kicker, 34, ACCENT + (255,)) + 18
+        y = _centred(draw, y, kicker, 34, tuple(colour) + (255,)) + 18
     for line in headline[:2]:
         y = _centred(draw, y, line, 70, (255, 255, 255, 255))
     image.save(path)
 
 
-def _cover(path, kicker, headline):
+def _cover(path, kicker, headline, colour=ACCENT):
     """The announcement cover placed before the video."""
     from PIL import Image, ImageDraw
-    image = Image.new("RGB", (WIDTH, HEIGHT), COVER_BACKGROUND)
+    ground, light = cover_colours(colour)
+    image = Image.new("RGB", (WIDTH, HEIGHT), ground)
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, WIDTH, 14), fill=ACCENT)
+    draw.rectangle((0, 0, WIDTH, 14), fill=tuple(colour))
     rows = [line for line in headline[:2] if line]
     y = HEIGHT // 2 - (len(rows) * 130 + (114 if kicker else 0)) // 2
     if kicker:
-        y = _centred(draw, y, kicker, 44, COVER_KICKER) + 60
-    draw.rectangle((WIDTH // 2 - 60, y - 34, WIDTH // 2 + 60, y - 28), fill=ACCENT)
+        y = _centred(draw, y, kicker, 44, light) + 60
+    draw.rectangle((WIDTH // 2 - 60, y - 34, WIDTH // 2 + 60, y - 28), fill=tuple(colour))
     for line in rows:
         y = _centred(draw, y, line, 104, (255, 255, 255))
     image.save(path)
@@ -210,7 +215,7 @@ def clip_name(n, headline):
 
 
 def make_clips(video, candidates, folder=None, kicker="", horizontal=0.5, subtitles=False, cover=False,
-               language="tr", words=None, parts=None, follow=False, progress=None):
+               language="tr", words=None, parts=None, follow=False, colour=ACCENT, progress=None):
     """Make each of `candidates` (dicts with start, end, lines and headline, as
     content.clip_candidates gives them) with make_clip, one after the other, into
     `folder` (next to the video by default) as "Clip 1 - <headline>.mp4" and so on.
@@ -233,7 +238,7 @@ def make_clips(video, candidates, folder=None, kicker="", horizontal=0.5, subtit
         result = make_clip(video, clip["start"], clip["end"], output=target / clip_name(clip.get("n", n), clip["headline"]),
                            kicker=kicker, headline=clip.get("lines") or [clip["headline"]], horizontal=horizontal,
                            subtitles=subtitles, cover=cover, language=language, words=words, parts=parts,
-                           follow=follow, turns=turns, progress=step)
+                           follow=follow, turns=turns, colour=colour, progress=step)
         made.append({**result, "n": clip.get("n", n), "headline": clip["headline"]})
     return made
 
@@ -376,7 +381,7 @@ def crop_x_expression(shots, xs):
 
 def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal=0.5,
               subtitles=False, cover=False, language="tr", words=None, parts=None, follow=False,
-              turns=None, progress=None):
+              turns=None, colour=ACCENT, progress=None):
     """Cut the range as a vertical video; returns information about the output file.
 
     `horizontal`: where the speaker's frame is taken from, 0 (left) to 1 (right).
@@ -476,7 +481,7 @@ def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal
         )
         index = 1
         if headline or kicker:
-            _text_layer(temp / "text.png", kicker, headline)
+            _text_layer(temp / "text.png", kicker, headline, colour)
             inputs += ["-i", "text.png"]
             chain += f"[k];[k][{index}:v]overlay=0:0"
             index += 1
@@ -503,7 +508,7 @@ def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal
                  f"afade=t=out:st={duration - 0.15:.3f}:d=0.1")
         total = duration
         if cover:
-            _cover(temp / "cover.png", kicker, headline)
+            _cover(temp / "cover.png", kicker, headline, colour)
             inputs += ["-loop", "1", "-framerate", "30", "-t", str(COVER_SECONDS), "-i", "cover.png"]
             chain += (f"[{index}:v]fps=30,format=yuv420p,setsar=1[v1];"
                       "[v1][v0]concat=n=2:v=1:a=0[v];")

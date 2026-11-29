@@ -640,9 +640,6 @@ TRANSLATIONS = {
     "Bottom left": "Sol alt",
     "Bottom centre": "Orta alt",
     "Bottom right": "Sağ alt",
-    "Accent colour": "Vurgu rengi",
-    "Colour of the stripe and the title band; example #E30613":
-        "Şerit ve unvan bandının rengi; örnek #E30613",
     "Topic titles": "Gündem KJ'leri",
     "A title for the question or the subject, at the bottom of the picture with the logo "
     "on the right. One per line: time | headline. The time is on the Rough Cut timeline; "
@@ -658,10 +655,15 @@ TRANSLATIONS = {
         "programın adı; boş bırakılırsa İçerik Analizi'ne yazılan",
     "Line under it": "Alt satır",
     "e.g. GUEST: NAME · TITLE; the same on every title": "örneğin KONUK: AD SOYAD · UNVAN; her KJ'de aynı",
-    "Logo": "Logo",
-    "The logo shown on the topic titles, and if you like in a corner of the picture from the "
-    "start to the end.":
-        "Gündem KJ'lerinde görünen logo; istersen videonun başından sonuna kadar görüntünün bir köşesinde de durur.",
+    "Logo and colour": "Logo ve renk",
+    "The channel's logo and colour. The logo is shown on the topic titles and the thumbnail, and if you like in a "
+    "corner of the picture from the start to the end.":
+        "Kanalın logosu ve rengi. Logo gündem KJ'lerinde ve kapak görselinde görünür; istersen videonun başından "
+        "sonuna kadar görüntünün bir köşesinde de durur.",
+    "Colour": "Renk",
+    "of the name and topic titles, the clips' kicker and cover, and the thumbnail's band; example #E30613":
+        "isim ve gündem KJ'lerinin, kliplerin üst yazısıyla kapağının ve kapak görselindeki bandın rengi; "
+        "örnek #E30613",
     "Logo file": "Logo dosyası",
     "Put it in a corner of the picture, from the start to the end": "Baştan sona görüntünün bir köşesine koy",
     "Corner": "Köşe",
