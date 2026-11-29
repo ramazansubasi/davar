@@ -956,9 +956,15 @@ TRANSLATIONS = {
     "Ran on   : the graphics card ({name})": "Donanım  : ekran kartı ({name})",
     "Ran on   : the processor": "Donanım  : işlemci",
     "Use the NVIDIA graphics card": "NVIDIA ekran kartını kullan",
-    "{name}: about four times quicker than the processor; if it runs out of memory, the processor carries on.":
-        "{name}: işlemciden yaklaşık dört kat hızlı; belleği yetmezse işi işlemci sürdürür.",
-    "Not usable: {reason}": "Kullanılamıyor: {reason}",
+    "{name}: transcribing runs on it, usually several times quicker than on the processor. Untick to use the "
+    "processor; if the card runs out of memory, the processor carries on.":
+        "{name}: yazıya dökme bunda çalışır, genellikle işlemciden birkaç kat hızlı. İşlemciyi kullanmak için "
+        "işareti kaldır; kartın belleği yetmezse işi işlemci sürdürür.",
+    "Not usable: {reason}. The processor is used.": "Kullanılamıyor: {reason}. İşlemci kullanılır.",
+    "Looking for a graphics card…": "Ekran kartı aranıyor…",
+    "Graphics card: {name}, used for transcribing (it can be switched off on the Transcribe page).":
+        "Ekran kartı: {name}, yazıya dökmede kullanılıyor (İlk Analiz sayfasından kapatılabilir).",
+    "Transcribing runs on the processor: {reason}.": "Yazıya dökme işlemcide çalışacak: {reason}.",
     "Taking the other cameras' pictures": "Öteki kameraların görüntüleri alınıyor",
     "Cameras  : {n} stretches taken from the other cameras": "Kameralar: {n} bölüm öteki kameralardan alındı",
     "{name} has no picture.": "{name} dosyasında görüntü yok.",

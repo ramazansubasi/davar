@@ -131,6 +131,23 @@ class GraphicsCard(unittest.TestCase):
             self.assertEqual(transcript.on_card_or_processor("small", True, work), (["words"], None))
         self.assertEqual(loaded, ["card", "processor"])
 
+    def test_the_processor_when_the_user_says_so(self):
+        import sys
+        import types
+        made = []
+        fake = types.ModuleType("faster_whisper")
+        fake.WhisperModel = lambda model, device, compute_type: made.append(device) or device
+        with mock.patch.dict(sys.modules, {"faster_whisper": fake}),                 mock.patch.object(transcript, "graphics_card", return_value=("Quadro", None)):
+            try:
+                transcript.use_card(False)
+                self.assertEqual(transcript.load_model("small"), ("cpu", None))
+                transcript.use_card(True)
+                self.assertEqual(transcript.load_model("small"), ("cuda", "Quadro"))
+                self.assertEqual(transcript.load_model("small", use_card=False), ("cpu", None))
+            finally:
+                transcript.use_card(True)
+        self.assertEqual(made, ["cpu", "cuda", "cpu"])
+
     def test_a_card_that_works_is_named(self):
         with mock.patch.object(transcript, "load_model", return_value=("whisper", "Quadro P620")):
             self.assertEqual(transcript.on_card_or_processor("small", True, lambda w: [w]), (["whisper"], "Quadro P620"))

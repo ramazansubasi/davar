@@ -200,7 +200,7 @@ def _transcribe_range(video, start, duration, language):
                                            vad_filter=True, beam_size=3, **transcript.GUARDS)
         return list(segments)
 
-    segments, _card = transcript.on_card_or_processor("small", True, work)
+    segments, _card = transcript.on_card_or_processor("small", None, work)  # as chosen on Transcribe
     words = []
     for segment in segments:
         for w in segment.words:

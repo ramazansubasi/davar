@@ -454,6 +454,7 @@ class TranscribePage(Page):
         self.speech = tk.StringVar(value=settings.get("speech_language", "tr"))
         self.force = tk.BooleanVar(value=False)
         self.use_card = tk.BooleanVar(value=True)
+        self.use_card.trace_add("write", lambda *_args: transcript.use_card(self.use_card.get()))
 
         g = self.card(parent, None, _("Status"))
         self.saved_status = ttk.Label(g, text="", style="Card.TLabel", wraplength=700, justify="left")
@@ -506,11 +507,16 @@ class TranscribePage(Page):
         else:
             self.saved_status.configure(text=_("This video has not been transcribed yet."))
         self.edit_button.configure(state="normal" if saved and not self.app.busy else "disabled")
+        if not transcript.card_checked():  # Davar looks for it as it starts
+            self.card_box.configure(state="disabled")
+            self.card_status.configure(text=_("Looking for a graphics card…"))
+            return ""
         card, why = transcript.graphics_card()
         self.card_box.configure(state="normal" if card else "disabled")
-        self.card_status.configure(text=_("{name}: about four times quicker than the processor; if it runs out of "
-                                          "memory, the processor carries on.").format(name=card) if card
-                                   else _("Not usable: {reason}").format(reason=why))
+        self.card_status.configure(text=(
+            _("{name}: transcribing runs on it, usually several times quicker than on the processor. Untick to use "
+              "the processor; if the card runs out of memory, the processor carries on.").format(name=card)
+            if card else _("Not usable: {reason}. The processor is used.").format(reason=why)))
         return ""
 
     def _edit_text(self):
@@ -537,7 +543,7 @@ class TranscribePage(Page):
         i18n.save_setting("speech_language", language)
         return dict(video=self.app.video_path(), folder=self.app.output_folder(), srt=self.srt.get(),
                     text=self.text.get(), model=self.model.get(), language=language, force=self.force.get(),
-                    use_card=self.use_card.get())
+                    use_card=self.use_card.get())  # the same choice holds for the subtitles of Social Clips
 
     def run(self, settings, progress):
         return transcript.transcribe(progress=progress, **settings)
@@ -2757,6 +2763,20 @@ class App(tk.Tk):
         self._recall()
         self._fit(force=True)
         self.log(_("Davar is ready. Choose a video, then a workflow on the left."))
+        threading.Thread(target=self._look_for_card, daemon=True).start()
+
+    def _look_for_card(self):
+        """Look for a graphics card for transcribing (in the background: it takes a moment) and say what was found."""
+        card, why = transcript.graphics_card()
+        page = next(p for p in self.pages if isinstance(p, TranscribePage))
+        transcript.use_card(page.use_card.get())
+
+        def tell():
+            self.log(_("Graphics card: {name}, used for transcribing (it can be switched off on the Transcribe "
+                       "page).").format(name=card) if card else
+                     _("Transcribing runs on the processor: {reason}.").format(reason=why))
+            self._refresh_pages()
+        self.after(0, tell)
 
     def _header(self, parent):
         top = self.header = ttk.Frame(parent, style="Panel.TFrame", padding=(22, 16))

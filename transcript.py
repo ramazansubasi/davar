@@ -37,7 +37,21 @@ GUARDS = {"condition_on_previous_text": False, "hallucination_silence_threshold"
 # nvidia-cudnn-cu12 bring them (or a CUDA 12 install on the PATH)
 CUDA_LIBRARIES = {"cublas": "cublas64_12.dll", "cudnn": "cudnn64_9.dll"}
 CARD_PACKAGES = "pip install nvidia-cublas-cu12 nvidia-cudnn-cu12"
-_card = {}
+_card = {"wanted": True}  # what graphics_card found, and whether the user wants the card used
+
+
+def use_card(wanted):
+    """Whether transcribing should use the graphics card when there is one (the default) or the processor."""
+    _card["wanted"] = bool(wanted)
+
+
+def card_wanted():
+    return _card["wanted"]
+
+
+def card_checked():
+    """Whether graphics_card has already looked (it takes a moment the first time)."""
+    return "state" in _card
 
 
 def graphics_card():
@@ -82,10 +96,11 @@ def _card_name():
         return "NVIDIA"
 
 
-def load_model(model, use_card=True):
-    """The speech model, on the NVIDIA graphics card when `use_card` and it can be used there, else on
-    the processor: (model, the card's name or None)."""
+def load_model(model, use_card=None):
+    """The speech model, on the NVIDIA graphics card when `use_card` (by default: what the user chose,
+    see use_card) and it can be used there, else on the processor: (model, the card's name or None)."""
     from faster_whisper import WhisperModel
+    use_card = card_wanted() if use_card is None else use_card
     card = graphics_card()[0] if use_card else None
     if card:
         try:
@@ -95,7 +110,7 @@ def load_model(model, use_card=True):
     return WhisperModel(model, device="cpu", compute_type="int8"), None
 
 
-def on_card_or_processor(model, use_card, work):
+def on_card_or_processor(model, use_card, work):  # use_card None: what the user chose
     """Run `work(whisper)` with the model on the graphics card when it can be, and once more on the
     processor if the card fails half way (out of memory, a library): (what work returned, the card's
     name or None)."""
@@ -295,9 +310,10 @@ def model_on_disk(model):
 
 
 def transcribe(video, folder=None, srt=False, text=False, language="tr", model="small",
-               force=False, use_card=True, progress=None):
+               force=False, use_card=None, progress=None):
     """Transcribe the speech and save it. A valid saved transcript is reused unless `force`. With
-    `use_card` an NVIDIA graphics card does the work when it can (see graphics_card)."""
+    `use_card` (by default: what the user chose) an NVIDIA graphics card does the work when it can
+    (see graphics_card)."""
     def step(percent, message):
         if progress:
             progress(percent, message)
