@@ -898,4 +898,56 @@ TRANSLATIONS = {
     "not tell.":
         "Tek geniş çekimde birlikte görünen iki kişi için: kadraj konuşan kişiye geçer. Kimin ne zaman konuştuğu "
         "dökümden, nerede oturdukları görüntüden alınır; görüntü bunu göstermezse yukarıdaki kaydırıcı kullanılır.",
+    # the full process
+    "Full Process": "Tam Süreç",
+    "Runs the workflows you tick one after the other, unattended: choose the video, press Start and come back to "
+    "the timeline, the texts, the titles and the clips. Each step uses the settings on its own page, so set them "
+    "there once.":
+        "İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, "
+        "döndüğünde zaman çizelgesi, metinler, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki "
+        "ayarları kullanır; onları orada bir kez ayarla.",
+    "places the separate audio and sets the loudness; the next steps use the new video":
+        "ayrı kaydedilen sesi yerleştirir, ses yüksekliğini ayarlar; sonraki adımlar yeni videoyla çalışır",
+    "16:9 and a still frame; slow, and the next steps use the new video":
+        "16:9 ve sabit kadraj; yavaştır, sonraki adımlar yeni videoyla çalışır",
+    "only once; a transcript already saved is used": "yalnızca bir kez; kayıtlı döküm varsa o kullanılır",
+    "cuts the sure candidates without showing the list": "listeyi göstermeden emin olduğu adayları keser",
+    "asks Claude Code; without it the prompt is only copied": "Claude Code'a sorar; o yoksa istem yalnızca kopyalanır",
+    "the names, the chapters of Content Analysis as topic titles, and the logo":
+        "isimler, İçerik Analizi'nin bölümleri gündem KJ'si olarak ve logo",
+    "makes every clip Content Analysis suggests": "İçerik Analizi'nin önerdiği tüm klipleri üretir",
+    "Steps": "Adımlar",
+    "Untick a step to leave it out. A step that cannot run (no transcript, nothing set on its page) is skipped and "
+    "the rest go on; when the audio, the picture or the transcript fails, the rest stop, as they work on what it "
+    "makes.":
+        "Bir adımı dışarıda bırakmak için işaretini kaldır. Çalışamayan bir adım (döküm yok, sayfasında bir şey "
+        "ayarlanmamış) atlanır ve ötekiler devam eder; ses, görüntü ya da döküm adımı başarısız olursa geri "
+        "kalanlar durur, çünkü onun ürettiğiyle çalışırlar.",
+    "While it runs": "Çalışırken",
+    "Nothing is asked: the Rough Cut cuts only what it is sure of (the candidates it is unsure of stay in; open the "
+    "Rough Cut page later to go through them), the Titles take the chapters Content Analysis has just written, "
+    "and Social Clips makes all of its candidates. The log keeps what each step did, and a summary comes at the "
+    "end.":
+        "Hiçbir şey sorulmaz: Kaba Kurgu yalnızca emin olduğunu keser (emin olmadığı adaylar kalır; sonra Kaba "
+        "Kurgu sayfasını açıp onlara bakabilirsin), Yazılar İçerik Analizi'nin az önce yazdığı bölümleri alır, "
+        "Sosyal Klipler de tüm adaylarını üretir. Kayıt penceresi her adımın ne yaptığını tutar, sonunda bir "
+        "özet gelir.",
+    "Stop after this step": "Bu adımdan sonra dur",
+    "Tick at least one step": "En az bir adımı işaretle",
+    "waiting": "bekliyor",
+    "running": "çalışıyor",
+    "done": "bitti",
+    "nothing written": "bir şey yazılmadı",
+    "skipped": "atlandı",
+    "failed": "başarısız",
+    "did not run": "çalışmadı",
+    "Full process started: {steps}.": "Tam Süreç başladı: {steps}.",
+    "The full process stops once this step has ended.": "Tam Süreç bu adım bitince duracak.",
+    "a number box holds something that is not a number": "bir sayı kutusunda sayı olmayan bir şey var",
+    "Content Analysis suggested no clips": "İçerik Analizi klip önermedi",
+    "{workflow} skipped: {reason}": "{workflow} atlandı: {reason}",
+    "Full process finished in {minutes:.0f} min:": "Tam Süreç {minutes:.0f} dakikada bitti:",
+    "The rest did not run: the steps after {step} work on what it makes.":
+        "Geri kalanlar çalışmadı: {step} adımından sonrakiler onun ürettiğiyle çalışır.",
+    "Stopped as asked.": "İstendiği gibi durduruldu.",
 }

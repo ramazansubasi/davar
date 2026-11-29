@@ -12,7 +12,7 @@ The name nods to two things: **Da**Vinci **R**esolve, and *Katır* ("mule"), İl
 
 ## Workflows
 
-Six of the ten workflows work; four are planned.
+Six of the ten workflows work; four are planned. **Full Process**, at the top of the menu, runs them one after the other.
 
 | No | Workflow | Status | What it does |
 |---|---|---|---|
@@ -268,6 +268,19 @@ Subtitles use the transcript when there is one; otherwise the chosen range is tr
 **The candidates of Content Analysis.** Content Analysis suggests three to five social clips and, for each, the headline to write on it: the most striking words said in the clip, in quotation marks and capitals, on two lines. **Take the candidates** lists them on this page. An AI picks a range from transcript lines of about twenty seconds, so their ranges are first moved to whole sentences of the transcript: the start back to the beginning of its sentence (up to four seconds) or on to the next one, the end on to the end of its sentence (up to six seconds) or back to the one before. Tick the ones to make and press Start: they are made one after the other as `Clip 1 - <headline>.mp4` and so on, with their own headlines and the kicker, framing and extras set on this page. **Fill in** puts one candidate in the boxes instead, to change its range or headline and make it alone.
 
 **Following the speaker.** A vertical frame shows one of two people sitting side by side, and the centre shows half of each. With **Follow whoever speaks** ticked, the frame cuts to whoever is speaking, as a second camera would: who speaks when is taken from the transcript (word by word from the two microphones, when each has one), and where each of them sits from the picture, since whoever speaks moves more than whoever listens. The cut comes a quarter of a second before the new speaker begins; a shot shorter than a second and a half at the start or end of a clip is not made. When the picture does not tell where they sit, the slider's framing is used and the log says so. It needs the transcript, and is meant for two people filmed together in one wide shot.
+
+## Full Process
+
+Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Content Analysis, Titles and Social Clips; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
+
+Nothing is asked while it runs:
+
+- **Rough Cut** cuts only the candidates it is sure of, as with **Show me the candidates before cutting** unticked. The unsure ones stay in; open the Rough Cut page afterwards to go through them.
+- **Content Analysis** asks Claude Code when it is installed. Without it the prompt is only copied, so the Titles get no chapters and Social Clips no candidates.
+- **Titles** makes the names written on its page, takes the chapters Content Analysis has just written as topic titles (when **Topic titles** is ticked there) and puts the logo in its corner.
+- **Social Clips** makes every candidate of Content Analysis, with the kicker, framing and extras set on its page.
+
+A step that cannot run (no transcript yet, nothing set on its page) is skipped and the others go on. When Audio, Picture or Transcribe fails, the rest stop, as they work on what it makes. **Stop after this step** ends the process once the step under way is done. Each step's status is shown beside it, the log keeps what each did, and a summary comes at the end.
 
 ## Limits
 

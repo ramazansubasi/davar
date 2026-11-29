@@ -24,6 +24,7 @@ from tkinter import filedialog, messagebox, ttk
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai  # noqa: E402
 import audio  # noqa: E402
+import chain  # noqa: E402
 import clips  # noqa: E402
 import content  # noqa: E402
 import dictionary  # noqa: E402
@@ -134,6 +135,7 @@ class Page(ttk.Frame):
     description = ""
     ready = True  # False for a workflow that is not written yet
     needs_video = True  # False if it can also run without a selected video
+    numbered = True  # False for a page shown without a number in the menu
     key = ""  # the page's name in the settings file
     general = ()  # settings remembered as last used, whatever the video
     per_video = ()  # settings remembered with the video they were entered for
@@ -145,7 +147,8 @@ class Page(ttk.Frame):
         top.pack(fill="x")
         left = ttk.Frame(top, style="Panel.TFrame")
         left.pack(side="left")
-        ttk.Label(left, text=_("WORKFLOW") + f"  /  {number:02d}", style="Tag.TLabel").pack(anchor="w")
+        ttk.Label(left, text=_("WORKFLOW") + (f"  /  {number:02d}" if number else ""),
+                  style="Tag.TLabel").pack(anchor="w")
         ttk.Label(left, text=_(self.name), style="Title.TLabel").pack(anchor="w", pady=(4, 0))
         if self.ready:  # the button sits at the top so it stays visible however long the settings grow
             self.start_button = ttk.Button(top, text=_("Start"), style="Main.TButton", command=self._start)
@@ -257,7 +260,7 @@ class Page(ttk.Frame):
     def refresh_state(self):
         if not self.ready:
             return
-        if self.app.busy:
+        if self.app.busy or self.app.running is not None:  # a job, or a full process between its steps
             self.start_button.configure(state="disabled")
             return
         no_video = self.needs_video and not self.app.video.get().strip()
@@ -1871,8 +1874,174 @@ class PublishPage(Planned):
     needs = N_("The texts of Content Analysis.")
 
 
-PAGES = [AudioPage, PicturePage, TranscribePage, RoughCutPage, MultiCamPage, ContentAnalysisPage,
+
+class FullProcessPage(Page):
+    name = N_("Full Process")
+    description = N_("Runs the workflows you tick one after the other, unattended: choose the video, press Start "
+                     "and come back to the timeline, the texts, the titles and the clips. Each step uses the "
+                     "settings on its own page, so set them there once.")
+    key = "full"
+    numbered = False  # it stands above the workflows it runs
+    # the steps, with what each does when it runs unattended
+    STEPS = (
+        ("audio", N_("places the separate audio and sets the loudness; the next steps use the new video")),
+        ("picture", N_("16:9 and a still frame; slow, and the next steps use the new video")),
+        ("transcribe", N_("only once; a transcript already saved is used")),
+        ("rough_cut", N_("cuts the sure candidates without showing the list")),
+        ("content", N_("asks Claude Code; without it the prompt is only copied")),
+        ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
+        ("social_clips", N_("makes every clip Content Analysis suggests")),
+    )
+    ON = ("transcribe", "rough_cut", "content", "titles", "social_clips")
+    general = tuple("do_" + key for key, _hint in STEPS)
+
+    def build(self, parent):
+        self.marks = {}
+        self.run_state = None
+        self.fresh_content = False  # whether Content Analysis ran in this run
+        g = self.card(parent, None, _("Steps"),
+                      _("Untick a step to leave it out. A step that cannot run (no transcript, nothing set on "
+                        "its page) is skipped and the rest go on; when the audio, the picture or the "
+                        "transcript fails, the rest stop, as they work on what it makes."))
+        g.columnconfigure(2, weight=1)
+        for row, (key, hint) in enumerate(self.STEPS):
+            variable = tk.BooleanVar(value=key in self.ON)
+            setattr(self, "do_" + key, variable)
+            variable.trace_add("write", lambda *_args: self.refresh_state())
+            page = next(p for p in PAGES if p.key == key)
+            ttk.Checkbutton(g, text=f"{page_number(page):02d}  " + _(page.name), variable=variable,
+                            style="Card.TCheckbutton").grid(row=row, column=0, sticky="w", pady=(8, 0))
+            ttk.Label(g, text=_(hint), style="CardMuted.TLabel").grid(row=row, column=1, sticky="w", padx=(14, 0),
+                                                                     pady=(8, 0))
+            self.marks[key] = ttk.Label(g, text="", style="Card.TLabel")
+            self.marks[key].grid(row=row, column=2, sticky="e", padx=(14, 0), pady=(8, 0))
+
+        g = self.card(parent, None, _("While it runs"),
+                      _("Nothing is asked: the Rough Cut cuts only what it is sure of (the candidates it is unsure "
+                        "of stay in; open the Rough Cut page later to go through them), the Titles take the "
+                        "chapters Content Analysis has just written, and Social Clips makes all of its candidates. "
+                        "The log keeps what each step did, and a summary comes at the end."))
+        self.stop_button = ttk.Button(g, text=_("Stop after this step"), command=self._stop, state="disabled")
+        self.stop_button.pack(anchor="w", pady=(10, 0))
+
+    def _chosen(self):
+        return [key for key, _hint in self.STEPS if getattr(self, "do_" + key).get()]
+
+    def missing(self):
+        if not self._chosen():
+            return _("Tick at least one step")
+        return ""
+
+    def refresh_state(self):
+        super().refresh_state()
+        if hasattr(self, "stop_button"):
+            running = self.run_state is not None and not self.run_state.stopping
+            self.stop_button.configure(state="normal" if running else "disabled")
+
+    def _pages(self):
+        return {page.key: page for page in self.app.pages}
+
+    def _start(self):
+        self.run_state = chain.Run(self._chosen())
+        self.fresh_content = False
+        for key, label in self.marks.items():
+            label.configure(text=_("waiting") if key in self.run_state.steps else "", foreground=MUTED)
+        self.app.running = self.run_state
+        self.app.on_job_end = self._job_ended
+        self.app.log(_("Full process started: {steps}.").format(
+            steps=", ".join(_(self._pages()[key].name) for key in self.run_state.steps)))
+        self._next()
+
+    def _stop(self):
+        if self.run_state is not None:
+            self.run_state.stop()
+            self.app.log(_("The full process stops once this step has ended."))
+            self.refresh_state()
+
+    def _mark(self, key, text, colour=TEXT):
+        self.marks[key].configure(text=text, foreground=colour)
+
+    def _next(self):
+        run = self.run_state
+        key = run.next()
+        if key is None:
+            self._end()
+            return
+        page = self._pages()[key]
+        self._mark(key, _("running"), ACCENT)
+        try:
+            reason = self._prepare(key, page)
+            settings = None if reason else page.read_settings()
+        except (tk.TclError, ValueError):
+            note = _("a number box holds something that is not a number")
+        except DavarError as e:
+            note = str(e)
+        else:
+            note = None
+        if note is not None:
+            self.app.log(_("Failed: {message}").format(message=f"{_(page.name)}: {note}"), error=True)
+            self._ended(key, "failed", note)
+            return
+        if reason:
+            self._ended(key, "skipped", reason)
+            return
+        if key == "rough_cut":
+            settings["ask"] = False  # nobody is there to go through the list
+        self.app.start_job(page, settings, step=(run.position, len(run.steps)))
+
+    def _prepare(self, key, page):
+        """Make a page ready to run unattended; returns why it cannot run, or ""."""
+        if page.needs_video and not (self.app.video.get().strip() and self.app.video_path().is_file()):
+            return _("Choose a video at the top first")
+        if key == "titles" and page.topics_on.get():
+            path = page._content_file(self.app.video_path())
+            if path and path.is_file() and (self.fresh_content or not page._topic_lines()):
+                page._take_chapters()
+        if key == "social_clips":
+            for tick in page.ticks:  # only the candidates found now are made
+                tick.set(False)
+            if not self.app.transcript():
+                return _("Run Transcribe first")
+            page._take_candidates()
+            if not page._ticked():
+                return _("Content Analysis suggested no clips")
+        return page.missing()
+
+    def _job_ended(self, page, outcome, note=""):
+        if self.run_state is None or page.key not in self.run_state.steps:
+            return
+        if page.key == "content" and outcome == "done":
+            self.fresh_content = True
+        self._ended(page.key, outcome, note)
+
+    def _ended(self, key, outcome, note=""):
+        colours = {"done": "#7FD18B", "failed": CUT, "skipped": AMBER, "nothing": AMBER}
+        words = {"done": _("done"), "nothing": _("nothing written"), "skipped": _("skipped"), "failed": _("failed")}
+        self._mark(key, words[outcome], colours[outcome])
+        if outcome == "skipped":
+            self.app.log(_("{workflow} skipped: {reason}").format(workflow=_(self._pages()[key].name), reason=note))
+        self.run_state.ended(key, outcome, note)
+        self.after(300, self._next)
+
+    def _end(self):
+        run, self.run_state = self.run_state, None
+        for key in run.left():
+            self._mark(key, _("did not run"), MUTED)
+        self.app.running = None
+        self.app.on_job_end = None
+        self.app.log(run.report({key: _(page.name) for key, page in self._pages().items()}), tall=True)
+        self.app.overall.configure(text=_("Finished"))
+        self.app._refresh_pages()
+
+
+PAGES = [FullProcessPage, AudioPage, PicturePage, TranscribePage, RoughCutPage, MultiCamPage, ContentAnalysisPage,
          TitlesPage, VisualAssetsPage, SocialClipsPage, PublishPage]
+
+
+def page_number(page_class):
+    """The number of a workflow in the menu, or None for a page shown without one."""
+    numbered = [p for p in PAGES if p.numbered]
+    return numbered.index(page_class) + 1 if page_class.numbered else None
 
 
 class App(tk.Tk):
@@ -1887,6 +2056,9 @@ class App(tk.Tk):
         self.folder = tk.StringVar()
         self.queue = queue.Queue()
         self.busy = False
+        self.running = None  # the full process under way (see FullProcessPage)
+        self.on_job_end = None  # told how each job ended: (page, "done" / "nothing" / "failed", note)
+        self.job_page = None
         self.last_output = None
         self.root_frame = None
         self.owner = None  # the video whose own settings (trim times ...) are on screen
@@ -1894,8 +2066,11 @@ class App(tk.Tk):
         self._inherit = False
         self._pending = None
         last = i18n.load_settings()
-        page = last.get("last_page")
-        self.shown = page if type(page) is int and 0 <= page < len(PAGES) else 0
+        page = last.get("last_page")  # the key of the page; a number from before the Full Process page
+        keys = [p.key for p in PAGES]
+        if type(page) is int and 0 <= page < len(PAGES) - 1:
+            page = keys[page + 1]
+        self.shown = keys.index(page) if page in keys else keys.index("audio")
         self.video.trace_add("write", lambda *_args: self._video_changed())
         self.folder.trace_add("write", lambda *_args: (self._refresh_pages(), self.remember_soon()))
         self._build()
@@ -1957,10 +2132,11 @@ class App(tk.Tk):
         body = ttk.Frame(middle, style="Panel.TFrame")
         body.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=(0, 12))
         for index, page_class in enumerate(PAGES):
-            page = page_class(body, self, index + 1)
+            number = page_number(page_class)
+            page = page_class(body, self, number)
             page.place(relx=0, rely=0, relwidth=1, relheight=1)
-            button = tk.Label(menu, text=f"{index + 1:02d}    " + _(page_class.name), anchor="w", padx=18,
-                              pady=10, font=("Segoe UI Semibold", 11), cursor="hand2")
+            button = tk.Label(menu, text=(f"{number:02d}    " if number else "") + _(page_class.name), anchor="w",
+                              padx=18, pady=10, font=("Segoe UI Semibold", 11), cursor="hand2")
             button.pack(fill="x", pady=(0, 2))
             button.bind("<Button-1>", lambda _e, i=index: self.show(i))
             self.pages.append(page)
@@ -2171,7 +2347,7 @@ class App(tk.Tk):
         for page in self.pages:
             defaults.update({f"{page.key}.{name}": value for name, value in page.values(page.general).items()})
         settings["defaults"] = defaults
-        settings["last_page"] = self.shown
+        settings["last_page"] = self.pages[self.shown].key
         if self.owner is not None:
             memory.store_video(settings, self.owner, self._own_values(), touch=touch)
             settings["last_video"] = self.owner
@@ -2240,18 +2416,27 @@ class App(tk.Tk):
         self.log_box.see("end")
         self.log_box.configure(state="disabled")
 
-    def start_job(self, page, settings):
+    def start_job(self, page, settings, step=None):
+        """Run a page's work in the background. `step` is (n, count) for a step of the full process:
+        the progress bar then shows the whole process."""
         self.busy = True
-        self.log_box.configure(height=7)  # back to normal after a tall entry
+        self.job_page = page
+        self.log_box.configure(height=3 if self.compact else 7)  # back to normal after a tall entry
         self.last_output = None
         self.folder_button.configure(state="disabled")
         self.bar["value"] = 0
         self._refresh_pages()
         self.log(_("{workflow} started.").format(workflow=_(page.name)))
 
+        def report(pct, msg):
+            if step:
+                n, count = step
+                pct, msg = (n * 100 + pct) / count, f"{n + 1}/{count}  {_(page.name)}: {msg}"
+            self.queue.put(("progress", pct, msg))
+
         def work():
             try:
-                result = page.run(settings, lambda pct, msg: self.queue.put(("progress", pct, msg)))
+                result = page.run(settings, report)
                 self.queue.put(("done", page, result))
             except DavarError as e:
                 self.queue.put(("error", str(e)))
@@ -2269,27 +2454,33 @@ class App(tk.Tk):
                     self.overall.configure(text=event[2] + "…")
                     continue
                 self.busy = False
+                outcome, note = "failed", ""
                 if event[0] == "done":
                     page = event[1]
                     try:
                         result = page.finish(event[2])
                     except DavarError as e:
-                        result = None
+                        result, note = None, str(e)
                         self.log(_("Failed: {message}").format(message=e), error=True)
                     if result is None:
+                        outcome = "nothing" if not note else "failed"
                         self.bar["value"] = 0
                         self.log(_("{workflow}: nothing was written.").format(workflow=_(page.name)))
                         self.overall.configure(text=_("Ready"))
                     else:
+                        outcome = "done"
                         self.last_output = result["output"]
                         self.log(page.result_text(result))
                         self.overall.configure(text=_("Finished"))
                         self.folder_button.configure(state="normal")
                 else:
+                    note = event[1]
                     self.bar["value"] = 0
                     self.log(_("Failed: {message}").format(message=event[1]), error=True)
                     self.overall.configure(text=_("Ready"))
                 self._refresh_pages()
+                if self.on_job_end is not None:
+                    self.on_job_end(self.job_page, outcome, note)
         except queue.Empty:
             pass
         self.after(100, self._poll)
