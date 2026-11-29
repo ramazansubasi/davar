@@ -91,6 +91,25 @@ class Pictures(unittest.TestCase):
             self.assertNotEqual(whole.getpixel((5, 90)), (0, 0, 255), "the sides are the darkened copy")
 
 
+class Boxes(unittest.TestCase):
+    def test_the_box_stands_on_its_side_above_the_titles(self):
+        left, top, w, h = visuals.box_layout(1920, 1080, "right")
+        self.assertEqual((w, h), (844, 474))
+        self.assertEqual(left + w, 1920 - round(1920 * 0.04))
+        self.assertLess(top + h, 1080 * 0.6, "clear of the lower thirds")
+        self.assertEqual(visuals.box_layout(1920, 1080, "left")[0], round(1920 * 0.04))
+
+    def test_the_box_goes_to_the_listeners_side(self):
+        from unittest import mock
+        import clips
+        import speakers
+        turns = [(0.0, 10.0, 0), (10.0, 20.0, 1)]
+        with mock.patch.object(speakers, "who_speaks", return_value=turns),                 mock.patch.object(clips, "find_places", return_value={0: 0.2, 1: 0.8}):
+            sides = visuals.box_sides("talk.mp4", [5.0, 15.0, 30.0], [["word", 0, 1]], {"duration": 40.0})
+        self.assertEqual(sides, ["right", "left", "right"])
+        self.assertEqual(visuals.box_sides("talk.mp4", [5.0], None, {"duration": 40.0}), ["right"])
+
+
 class Lanes(unittest.TestCase):
     def test_pictures_go_below_the_titles_and_the_logo(self):
         info = {"fps": Fraction(25), "frames": 2500, "width": 1920, "height": 1080, "duration": 100.0,

@@ -34,6 +34,11 @@ PREFIX = "visual_"  # the clips' names start with this; the timeline tells them 
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp")
 FOOTAGE = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".webm")  # placed as it is, without its sound
 KINDS = ("place", "person", "document", "institution", "event")
+# full screen; in a box on the side of whoever is not speaking, so that the speaker is still seen;
+# or in a box on the right or the left
+PLACEMENTS = ("full", "beside", "right", "left")
+BOX = 0.44  # width of the box, as a share of the picture's
+FADE = 0.25  # seconds the box takes to appear and to go
 
 WORDING = {
     "tr": {
@@ -331,6 +336,60 @@ def render(picture, output, info, seconds=SECONDS, zoom=ZOOM):
     return frames
 
 
+def box_layout(width, height, side):
+    """Where the box stands: (left, top, box width, box height), 16:9, above the lower-third zone."""
+    box_w = round(width * BOX) // 2 * 2
+    box_h = round(box_w * 9 / 16) // 2 * 2
+    margin = round(width * 0.04)
+    left = width - margin - box_w if side == "right" else margin
+    return left, round(height * 0.12), box_w, box_h
+
+
+def render_box(picture, output, info, seconds=SECONDS, zoom=ZOOM, side="right"):
+    """A transparent clip of the video's size with the picture in a white-edged box on one side,
+    slowly zooming inside it, fading in and out (ProRes 4444, as the titles)."""
+    from PIL import Image, ImageDraw, ImageFilter
+    width, height, fps = info["width"], info["height"], info["fps"]
+    frames = max(round(seconds * float(fps)), 1)
+    left, top, box_w, box_h = box_layout(width, height, side)
+    edge = max(round(width / 320), 2)
+    inner = framed(picture, box_w, box_h)
+    still = Image.new("RGBA", (width, height), (0, 0, 0, 0))  # the shadow and the white edge, drawn once
+    shadow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rectangle((left - edge + 8, top - edge + 10, left + box_w + edge + 8, top + box_h + edge + 10),
+                                     fill=(0, 0, 0, 120))
+    still.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(width / 160)))
+    ImageDraw.Draw(still).rectangle((left - edge, top - edge, left + box_w + edge - 1, top + box_h + edge - 1),
+                                    fill=(255, 255, 255, 255))
+    command = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{width}x{height}",
+               "-framerate", f"{fps.numerator}/{fps.denominator}", "-i", "-", "-c:v", "prores_ks", "-profile:v",
+               "4444", "-pix_fmt", "yuva444p10le", "-vendor", "apl0", "-an", str(output)]
+    try:
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+    except FileNotFoundError:
+        raise DavarError(_("{tool} was not found. ffmpeg must be installed and on PATH.").format(tool="ffmpeg"))
+    fade = max(round(FADE * float(fps)), 1)
+    try:
+        for n in range(frames):
+            scale = 1 + (zoom - 1) * n / max(frames - 1, 1)
+            w, h = box_w / scale, box_h / scale
+            shown = inner.resize((box_w, box_h), Image.BICUBIC,
+                                 box=((box_w - w) / 2, (box_h - h) / 2, (box_w + w) / 2, (box_h + h) / 2))
+            frame = still.copy()
+            frame.paste(shown, (left, top))
+            seen = min(1.0, (n + 1) / fade, (frames - n) / fade)
+            if seen < 1.0:
+                frame.putalpha(frame.getchannel("A").point(lambda a, seen=seen: round(a * seen)))
+            process.stdin.write(frame.tobytes())
+        process.stdin.close()
+    except OSError:
+        pass
+    errors = process.stderr.read().decode("utf-8", "replace")
+    if process.wait() != 0:
+        raise DavarError(_("{tool} failed:").format(tool="ffmpeg") + "\n" + errors.strip())
+    return frames
+
+
 def footage_info(path):
     """What the timeline needs of a piece of footage: its size, frame rate, start timecode and
     length. Footage without sound will do, unlike a video for the other workflows."""
@@ -355,10 +414,33 @@ def slug(text):
     return re.sub(r"[^a-z0-9]+", "_", text).strip("_")[:40] or "picture"
 
 
-def place(video, rows, folder=None, seconds=SECONDS, zoom=ZOOM, progress=None):
+def box_sides(video, moments, words, info, language="tr"):
+    """For each moment (seconds of the video), the side for the box: away from whoever speaks
+    then, as told by the transcript and where each sits in the picture (see clips.find_places);
+    "right" where that cannot be told."""
+    import clips
+    import speakers
+    if not words:
+        return ["right"] * len(moments)
+    turns = speakers.who_speaks(video, words, 2, language)
+    places = clips.find_places(video, turns, 0.0, info["duration"], info) or {}
+    sides = []
+    for moment in moments:
+        who = next((w for a, b, w in turns if a <= moment < b), None)
+        where = places.get(who)
+        sides.append("right" if where is None or where < 0.5 else "left")
+    return sides
+
+
+def place(video, rows, folder=None, seconds=SECONDS, zoom=ZOOM, placement="full", words=None, language="tr",
+          progress=None):
     """Make a clip of each picture of `rows` (see parse_rows) that is there and put them on the Rough
     Cut timeline of the video (or on a timeline of the whole video when it has none), replacing the
-    pictures placed before; the titles, the logo and the markers stay."""
+    pictures placed before; the titles, the logo and the markers stay. `placement` is one of
+    PLACEMENTS: full screen, or in a box, on the listener's side ("beside", which needs the
+    transcript as `words`) or on the right or the left."""
+    if placement not in PLACEMENTS:
+        raise DavarError(_("the placement can be: {choices}").format(choices=", ".join(PLACEMENTS)))
     video = Path(video)
     target = Path(folder) if folder else video.parent
     info = video_info(video)
@@ -378,7 +460,14 @@ def place(video, rows, folder=None, seconds=SECONDS, zoom=ZOOM, progress=None):
     waiting = [item for item in items if item["picture"] is None]
     overlays = [o for o in known["overlays"] if not roughcut.is_visual(o) and o["path"].is_file()]
     placed, missed = [], []
-    for n, (item, start) in enumerate(zip(ready, plan([item["time"] for item in ready], seconds, total))):
+    starts = plan([item["time"] for item in ready], seconds, total)
+    sides = [placement] * len(ready)
+    if placement == "beside" and ready:
+        if progress:
+            progress(3, _("Watching where the speakers sit"))
+        sides = box_sides(video, [content.video_moment(parts, fps, s) if s is not None else 0.0 for s in starts],
+                          words, info, language)
+    for n, (item, start, side) in enumerate(zip(ready, starts, sides)):
         if start is None:
             missed.append(item)
             continue
@@ -393,9 +482,13 @@ def place(video, rows, folder=None, seconds=SECONDS, zoom=ZOOM, progress=None):
                              "camera": footage, "visual": True})
             placed.append({**item, "timeline": start, "clip": item["picture"]})
             continue
-        name = f"{PREFIX}{item['number'] or n + 1:02d}_{slug(item['subject'] or item['picture'].stem)}.mp4"
-        clip = target / name
-        frames = render(item["picture"], clip, info, seconds, zoom)
+        name = f"{PREFIX}{item['number'] or n + 1:02d}_{slug(item['subject'] or item['picture'].stem)}"
+        if placement == "full":
+            clip = target / (name + ".mp4")
+            frames = render(item["picture"], clip, info, seconds, zoom)
+        else:
+            clip = target / (name + ".mov")
+            frames = render_box(item["picture"], clip, info, seconds, zoom, side)
         overlays.append({"path": clip, "at": at, "frames": frames})
         placed.append({**item, "timeline": start, "clip": clip})
     if progress:

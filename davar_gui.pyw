@@ -2035,13 +2035,19 @@ class VisualAssetsPage(Page):
                      "people, documents and events named, you put a picture for each in a folder, and Davar places "
                      "them full screen with a slow zoom on the Rough Cut timeline, below the titles.")
     key = "visuals"
-    general = ("direct", "seconds")
+    general = ("direct", "seconds", "placement")
     per_video = ("visual_rows",)
 
     def build(self, parent):
         self.direct = tk.BooleanVar(value=True)
         self.ask_again = tk.BooleanVar(value=False)
         self.seconds = tk.DoubleVar(value=visuals.SECONDS)
+        self.placements = {_("Full screen"): "full", _("In a box, on the listener's side"): "beside",
+                           _("In a box on the right"): "right", _("In a box on the left"): "left"}
+        self.placement_label = tk.StringVar(value=_("Full screen"))
+        self.placement = Held(lambda: self.placements.get(self.placement_label.get(), "full"),
+                              lambda value: self.placement_label.set(
+                                  next((k for k, v in self.placements.items() if v == value), _("Full screen"))))
 
         g = self.card(parent, None, _("1. Suggestions"),
                       _("The first Start asks which places, people, documents, institutions and events named in "
@@ -2089,11 +2095,16 @@ class VisualAssetsPage(Page):
         self.pictures_status.pack(anchor="w", pady=(8, 0))
 
         g = self.card(parent, None, _("Look"),
-                      _("Full screen with a slow zoom, cut in and out. A picture of another shape, such as a "
-                        "document, is shown whole over a blurred copy of itself. The clips are written next to "
-                        "the timeline (visual_01_….mp4)."))
+                      _("Full screen, cut in and out; or in a white-edged box beside the speaker, fading in and "
+                        "out, so that they are still seen. The picture zooms in slowly; one of another shape, such "
+                        "as a document, is shown whole over a blurred copy of itself. The clips are written next to "
+                        "the timeline (visual_01_….mp4, or .mov for a box)."))
         box = ttk.Frame(g, style="Card.TFrame")
         box.pack(anchor="w", pady=(8, 0))
+        ttk.Label(box, text=_("Place"), style="Card.TLabel").pack(side="left")
+        ttk.Combobox(box, textvariable=self.placement_label, values=list(self.placements), width=30,
+                     state="readonly").pack(side="left", padx=(12, 24))
+        self.placement_label.trace_add("write", lambda *_args: self.app.remember_soon())
         ttk.Label(box, text=_("Time on screen"), style="Card.TLabel").pack(side="left")
         ttk.Spinbox(box, textvariable=self.seconds, from_=3, to=12, increment=0.5, width=6,
                     format="%.1f").pack(side="left", padx=(12, 6))
@@ -2171,7 +2182,7 @@ class VisualAssetsPage(Page):
         return dict(video=self.app.video_path(), folder=self.app.output_folder(),
                     words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
                     people=self._people(), ask=self.asks(), direct=self.direct.get() and ai.claude_path() is not None,
-                    rows=self._rows(), seconds=float(self.seconds.get()))
+                    rows=self._rows(), seconds=float(self.seconds.get()), placement=self.placement.get())
 
     def run(self, settings, progress):
         s = settings
@@ -2195,7 +2206,8 @@ class VisualAssetsPage(Page):
             result["rows"] = "\n".join(rows)
         pictures = visuals.paths(s["video"], s["folder"])["pictures"]
         if any(row["picture"] is not None for row in visuals.parse_rows(rows, pictures)):
-            result["placed"] = visuals.place(s["video"], rows, s["folder"], s["seconds"], progress=progress)
+            result["placed"] = visuals.place(s["video"], rows, s["folder"], s["seconds"], placement=s["placement"],
+                                             words=s["words"], language=s["language"], progress=progress)
             result["output"] = result["placed"]["timeline"]
         elif "suggested" not in result:
             result["waiting"] = len(rows)

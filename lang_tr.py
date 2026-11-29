@@ -894,11 +894,18 @@ TRANSLATIONS = {
         "göredir; görsel, bir önerinin numarası ya da bir dosyanın yoludur. Başlat görseli olanları yerleştirir, "
         "ötekiler bekler. Video görüntüsü olduğu gibi, başından ve sessiz yerleştirilir.",
     "Take the suggestions": "Önerileri al",
-    "Full screen with a slow zoom, cut in and out. A picture of another shape, such as a document, is shown "
-    "whole over a blurred copy of itself. The clips are written next to the timeline (visual_01_….mp4).":
-        "Tam ekran, yavaş yakınlaştırmayla; doğrudan girer, doğrudan çıkar. Belge gibi başka biçimdeki bir görsel, "
-        "kendisinin bulanık bir kopyası üstünde bütün olarak gösterilir. Klipler çizelgenin yanına yazılır "
-        "(visual_01_….mp4).",
+    "Full screen, cut in and out; or in a white-edged box beside the speaker, fading in and out, so that they "
+    "are still seen. The picture zooms in slowly; one of another shape, such as a document, is shown whole over a "
+    "blurred copy of itself. The clips are written next to the timeline (visual_01_….mp4, or .mov for a box).":
+        "Tam ekran, doğrudan girip çıkarak; ya da konuşmacının yanında, beyaz kenarlı bir kutuda, yumuşakça "
+        "belirip kaybolarak, konuşmacı görünmeye devam eder. Görsel yavaşça yakınlaşır; belge gibi başka "
+        "biçimdeki bir görsel, kendisinin bulanık bir kopyası üstünde bütün olarak gösterilir. Klipler çizelgenin "
+        "yanına yazılır (visual_01_….mp4, kutu için .mov).",
+    "Full screen": "Tam ekran",
+    "In a box, on the listener's side": "Kutuda, dinleyenin tarafında",
+    "In a box on the right": "Sağda bir kutuda",
+    "In a box on the left": "Solda bir kutuda",
+    "the placement can be: {choices}": "yerleşim şunlardan biri olabilir: {choices}",
     "Claude Code lists them with your Claude subscription, in a few minutes. It is sent the transcript.":
         "Claude Code onları Claude aboneliğinle birkaç dakikada listeler. Ona döküm gönderilir.",
     "Claude Code is not installed on this computer, so the prompt is copied for an AI chat.":
