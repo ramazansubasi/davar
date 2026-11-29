@@ -85,15 +85,56 @@ def _text_layer(path, kicker, headline, colour=ACCENT):
     image.save(path)
 
 
-def _cover(path, kicker, headline, colour=ACCENT):
-    """The announcement cover placed before the video."""
+def cover_photo(video, start, end, info, centre=None):
+    """The best frame of the range for the cover, cut to 9:16 around a face (the one nearest to
+    `centre`, a share of the width, when it is given; else the largest), at the cover's size;
+    None when no frame will do. The frames are judged as Publish judges them."""
+    import publish
+    from PIL import Image
+    finder = publish.face_finder()
+    best = None
+    for moment in sorted({min(max(m, start + 2.0), max(end - 2.0, start)) for m in
+                          (start + 2.0, (start + end) / 2, end - 3.0)}):
+        found = publish.look(video, moment, info, finder)
+        if found and found["score"] > 0 and (best is None or found["score"] > best["score"]):
+            best = found
+    if best is None:
+        return None
+    frame = publish.grab(video, best["time"])
+    middle = 0.5
+    if best["faces"]:
+        if centre is None:
+            x, _y, w, _h = max(best["faces"], key=lambda f: f[2] * f[3])
+        else:
+            x, _y, w, _h = min(best["faces"], key=lambda f: abs(f[0] + f[2] / 2 - centre))
+        middle = x + w / 2
+    elif centre is not None:
+        middle = centre
+    width = min(frame.width, round(frame.height * WIDTH / HEIGHT))
+    left = min(max(round(middle * frame.width - width / 2), 0), frame.width - width)
+    return frame.crop((left, 0, left + width, frame.height)).resize((WIDTH, HEIGHT), Image.LANCZOS)
+
+
+def _cover(path, kicker, headline, colour=ACCENT, photo=None):
+    """The announcement cover placed before the video: on the clip's best frame when there is
+    `photo` (darkened towards the bottom into a dark shade of the colour, the words low on it),
+    on the dark shade alone otherwise."""
     from PIL import Image, ImageDraw
     ground, light = cover_colours(colour)
-    image = Image.new("RGB", (WIDTH, HEIGHT), ground)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, WIDTH, 14), fill=tuple(colour))
     rows = [line for line in headline[:2] if line]
-    y = HEIGHT // 2 - (len(rows) * 130 + (114 if kicker else 0)) // 2
+    if photo is not None:
+        image = photo.convert("RGB")
+        fade = np.clip((np.linspace(0, 1, HEIGHT, dtype=np.float32) - 0.38) / 0.3, 0, 1)
+        shade = Image.fromarray(np.tile((fade * 235).astype(np.uint8)[:, None], (1, WIDTH)), "L")
+        image = Image.composite(Image.new("RGB", image.size, ground), image, shade)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, WIDTH, 14), fill=tuple(colour))
+        y = HEIGHT - 300 - len(rows) * 130 - (114 if kicker else 0)
+    else:
+        image = Image.new("RGB", (WIDTH, HEIGHT), ground)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, 0, WIDTH, 14), fill=tuple(colour))
+        y = HEIGHT // 2 - (len(rows) * 130 + (114 if kicker else 0)) // 2
     if kicker:
         y = _centred(draw, y, kicker, 44, light) + 60
     draw.rectangle((WIDTH // 2 - 60, y - 34, WIDTH // 2 + 60, y - 28), fill=tuple(colour))
@@ -508,7 +549,19 @@ def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal
                  f"afade=t=out:st={duration - 0.15:.3f}:d=0.1")
         total = duration
         if cover:
-            _cover(temp / "cover.png", kicker, headline, colour)
+            step(5, _("Choosing the frame for the cover"))
+            centre = None
+            if places and turns:  # on whoever speaks the most in the clip
+                spoken = {}
+                for a, b, who in turns:
+                    spoken[who] = spoken.get(who, 0.0) + max(min(b, end) - max(a, start), 0.0)
+                talker = max(spoken, key=spoken.get) if spoken else None
+                centre = places.get(talker)
+            try:
+                photo = cover_photo(video, start, end, info, centre)
+            except DavarError:
+                photo = None
+            _cover(temp / "cover.png", kicker, headline, colour, photo)
             inputs += ["-loop", "1", "-framerate", "30", "-t", str(COVER_SECONDS), "-i", "cover.png"]
             chain += (f"[{index}:v]fps=30,format=yuv420p,setsar=1[v1];"
                       "[v1][v0]concat=n=2:v=1:a=0[v];")

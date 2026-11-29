@@ -2,6 +2,7 @@
 Needs neither ffmpeg nor a video."""
 
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -139,6 +140,20 @@ class FollowTheSpeaker(unittest.TestCase):
         self.assertEqual(clips.crop_x_expression([(0.0, 1)], {0: 0, 1: 1073}), "1073")
         self.assertEqual(clips.crop_x_expression([(0.0, 0), (9.75, 1), (39.75, 0)], {0: 0, 1: 1073}),
                          "if(lt(t,9.750),0,if(lt(t,39.750),1073,0))")
+
+
+class Cover(unittest.TestCase):
+    def test_a_cover_on_a_frame_darkens_towards_its_words(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "cover.png"
+            photo = Image.new("RGB", (clips.WIDTH, clips.HEIGHT), (200, 200, 200))
+            clips._cover(path, "KICKER", ["A LINE"], (200, 20, 40), photo)
+            image = Image.open(path).convert("RGB")
+            self.assertEqual(image.size, (clips.WIDTH, clips.HEIGHT))
+            self.assertEqual(image.getpixel((5, 300)), (200, 200, 200), "the top stays the frame")
+            bottom = image.getpixel((5, clips.HEIGHT - 5))
+            self.assertLess(sum(bottom), 200, "the bottom is the dark shade of the colour")
 
 
 if __name__ == "__main__":

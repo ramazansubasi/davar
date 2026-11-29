@@ -272,7 +272,7 @@ Her görsel beş saniye (üç ile on iki arası) tam ekran gösterilir, yavaşç
 
 ## 09 Sosyal Klipler
 
-Yatay bir videodan verdiğin zaman aralığını 1080x1920 dikey video olarak keser: bulanık arka plan üstünde konuşmacı kadrajı, üstte kısa bir yazı ve iki satıra kadar başlık. İsteğe bağlı olarak altyazı ve 2,5 saniyelik bir giriş kapağı ekler. Ses yüksekliği sosyal medya düzeyine (-14 LUFS) getirilir.
+Yatay bir videodan verdiğin zaman aralığını 1080x1920 dikey video olarak keser: bulanık arka plan üstünde konuşmacı kadrajı, üstte kısa bir yazı ve iki satıra kadar başlık. İsteğe bağlı olarak altyazı ve 2,5 saniyelik bir giriş kapağı ekler: klibin en iyi karesi (net, konuşanın gözleri açık; Yayın'ın kareleri seçtiği gibi seçilir), klipte en çok konuşanın çevresinden dikey kesilir, alta doğru kanalın rengine kararır, üst yazıyla başlık da altta durur. Ses yüksekliği sosyal medya düzeyine (-14 LUFS) getirilir.
 
 Altyazı için İlk Analiz'in metni kullanılır; analiz yoksa seçilen aralık o an yazıya dökülür. Altyazı videoya gömülür ve sonradan düzeltilemez; önce metni düzelt.
 

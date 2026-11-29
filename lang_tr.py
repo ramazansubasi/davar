@@ -967,6 +967,7 @@ TRANSLATIONS = {
     "the thumbnail on the best frame and the upload sheet": "en iyi kareye kapak görseli ve yükleme sayfası",
     "Drawing the thumbnail": "Kapak görseli çiziliyor",
     "Getting the face model ready": "Yüz modeli hazırlanıyor",
+    "Choosing the frame for the cover": "Kapak için kare seçiliyor",
     "(faces in the frame: {n})": "(karedeki yüz: {n})",
     "The face model could not be downloaded, so the frames were judged without faces.":
         "Yüz modeli indirilemedi; kareler yüzlere bakılmadan seçildi.",
