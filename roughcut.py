@@ -569,7 +569,7 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
 
     An overlay with "camera" is another camera's file shown by Multicam Edit: it also has
     "source", the second of that file shown at "at", and "camera", the file's "width", "height",
-    "fps", "timecode" and "frames". It is placed as picture only (the sound stays the video's),
+    "fps", "timecode" and "frames"; "wide" marks a camera that shows everyone. It is placed as picture only (the sound stays the video's),
     and cut where the part it starts in ends, so that it never runs on across a cut. The same with
     "visual" is footage cut in by Visual Assets, placed the same way on the pictures' track.
 
@@ -606,7 +606,8 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
                 continue
             camera = overlay["camera"]
             rate = camera["fps"]
-            kind = "rv" if overlay.get("visual") else "rc"  # footage of Visual Assets, or another camera
+            # footage of Visual Assets, a camera showing everyone, or another camera
+            kind = "rv" if overlay.get("visual") else "rw" if overlay.get("wide") else "rc"
             resource = cameras.setdefault(path, (f"{kind}{len(cameras) + 1}", camera))[0]
             shown = camera["timecode"] + round((Fraction(overlay["source"]).limit_denominator(100000)
                                                 + Fraction(moved) / fps) * rate)
@@ -719,7 +720,7 @@ def read_timeline(path, video, info):
                                  "at": frames(upper.get("offset")) - zero, "frames": frames(upper.get("duration"))})
             for picture in clip.findall("video"):
                 found = Path(url2pathname(unquote(urlparse(sources[picture.get("ref")]).path)))
-                if not picture.get("ref").startswith(("rc", "rv")):
+                if not picture.get("ref").startswith(("rc", "rv", "rw")):
                     still = found
                     continue
                 asset = assets[picture.get("ref")]  # another camera, or footage of Visual Assets
@@ -732,7 +733,8 @@ def read_timeline(path, video, info):
                                  "camera": {"width": int(form.get("width")), "height": int(form.get("height")),
                                             "fps": rate, "timecode": int(begins * rate),
                                             "frames": int(Fraction(asset.get("duration").rstrip("s")) * rate)},
-                                 **({"visual": True} if picture.get("ref").startswith("rv") else {})})
+                                 **({"visual": True} if picture.get("ref").startswith("rv") else {}),
+                                 **({"wide": True} if picture.get("ref").startswith("rw") else {})})
             for marker in clip.findall("marker"):
                 markers.append((frames(marker.get("start")) - zero, marker.get("value", "")))
     except (OSError, ElementTree.ParseError, AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):

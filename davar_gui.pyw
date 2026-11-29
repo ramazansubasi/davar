@@ -1722,10 +1722,11 @@ class SocialClipsPage(Page):
         return known["parts"] if known else None
 
     def _cut_cameras(self, video):
-        """The other cameras Multicam Edit placed on the video's Rough Cut timeline."""
+        """The other cameras Multicam Edit placed on the video's Rough Cut timeline that show a speaker: a
+        camera showing everyone, cut down to the vertical frame, would show a small face."""
         known = roughcut.read_timeline(self.app.output_folder() / (video.stem + "_cut.fcpxml"), video,
                                        video_info(video))
-        return [o for o in known["overlays"] if roughcut.is_camera(o)] if known else None
+        return [o for o in known["overlays"] if roughcut.is_camera(o) and not o.get("wide")] if known else None
 
     def run(self, settings, progress):
         if "candidates" in settings:
@@ -1814,9 +1815,16 @@ class MultiCamPage(Page):
     def _people(self):
         return next(p for p in self.app.pages if isinstance(p, ContentAnalysisPage))._people()
 
+    def _names(self):
+        """The speakers' names, in the order they first speak, when they can be told that way: names are
+        matched to voices by that order, so with fewer than two names (an interviewer off camera, say,
+        not written on the Titles page) the first name may be given to the wrong voice."""
+        names = [name for name, _title in self._people()]
+        return names if len(names) >= 2 else []
+
     def _roles(self):
         """(role, label) choices: everyone, then each speaker by name."""
-        names = [name for name, _title in self._people()]
+        names = self._names()
         choices = [(multicam.WIDE, _("Everyone (the wide shot)"))]
         for n in range(max(len(names), 2)):
             choices.append((str(n), names[n] if n < len(names) else
@@ -1921,7 +1929,7 @@ class MultiCamPage(Page):
                     main=multicam.WIDE if main == multicam.WIDE else int(main),
                     speakers_count=max(len(self._people()), 2), shortest=float(self.shortest.get()),
                     longest=float(self.longest.get()), rest=float(self.rest.get()), reactions=self.reactions.get(),
-                    names=[name for name, _title in self._people()])
+                    names=self._names())
 
     def run(self, settings, progress):
         return multicam.make(progress=progress, **settings)

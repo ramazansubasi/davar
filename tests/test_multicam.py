@@ -112,6 +112,24 @@ class OnTheTimeline(unittest.TestCase):
             self.assertEqual((back["at"], back["frames"], back["source"]), (300, 200, 3.5), "cut where its part ends")
             self.assertEqual(back["camera"], camera)
 
+    def test_a_camera_showing_everyone_is_marked_so(self):
+        info = {"fps": Fraction(25), "frames": 2500, "width": 1920, "height": 1080, "duration": 100.0,
+                "audio_channels": 2, "audio_rate": 48000, "timecode": 0}
+        camera_info = {"width": 1280, "height": 720, "fps": Fraction(50), "frames": 5000, "timecode": 0}
+        cameras = {"w": {"path": "wide.mp4", "info": camera_info, "position": {"offset": 0.0, "speed": 1.0},
+                         "role": multicam.WIDE},
+                   "a": {"path": "close.mp4", "info": camera_info, "position": {"offset": 0.0, "speed": 1.0}, "role": 0}}
+        clips = multicam.camera_clips([(0.0, 10.0, "w"), (10.0, 20.0, "a")], [(0, 2500)], 25.0, cameras)
+        self.assertEqual([c.get("wide", False) for c in clips], [True, False])
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            video, output = folder / "talk.mp4", folder / "talk_cut.fcpxml"
+            roughcut.write_fcpxml(output, video, info, [(0, 2500)], overlays=clips)
+            back = {o["path"].name: o for o in roughcut.read_timeline(output, video, info)["overlays"]}
+        self.assertTrue(back["wide.mp4"].get("wide"))
+        self.assertFalse(back["close.mp4"].get("wide", False))
+        self.assertTrue(all(roughcut.is_camera(o) for o in back.values()))
+
 
 if __name__ == "__main__":
     unittest.main()

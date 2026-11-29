@@ -35,6 +35,8 @@
 
 ### Fixed
 
+- Social Clips took its vertical frame from a camera that shows everyone too, as Multicam Edit cuts to it now and then; cut down to 9:16 its faces are small. Multicam Edit now marks such a camera on the timeline, and vertical clips leave it out. Found on a two-camera Çağdaş Yorum recording.
+- Multicam Edit named the speakers from the Titles page even when not all of them are written there (an interviewer off camera, say), so the first name could go to the wrong voice. With fewer than two names it now says whoever speaks first and second, with their first words.
 - After choosing another workflow on the left, the mouse wheel often did not scroll the page until the mouse had left it and come back: Tk reports leaving an area when the mouse passes from its margin into what it holds. One handler for the whole window now scrolls the area under the mouse, and a text box or list that can scroll itself takes the wheel instead.
 - In a narrow window the reason Start could not be pressed was cut off; it now has a line of its own under the button.
 - On a laptop, or with enlarged text in Windows' display settings, the window was taller than the screen and the last workflows in the menu could not be reached. The window now opens to fit the screen (filling it when it is smaller than the usual size); in a low window the menu, the header and the log take less room, the menu scrolls when it still does not fit, and descriptions wrap to the width there is.

@@ -211,7 +211,8 @@ def _laid_over(shots, a, b, camera):
 def camera_clips(shots, parts, fps, cameras):
     """The overlays of the other cameras for write_fcpxml: each shot on one of them, cut at the
     joins of the timeline and kept to the time the camera was recording. `cameras` maps a camera
-    to a dict with "path", "info" (its video_info) and "position" (as audio.find_position gives it)."""
+    to a dict with "path", "info" (its video_info) and "position" (as audio.find_position gives it), and
+    "role" (WIDE marks the clips of a camera that shows everyone, which vertical clips leave out)."""
     clips, starts, position = [], [], 0.0
     for start, end in parts:
         starts.append(position)
@@ -239,7 +240,8 @@ def camera_clips(shots, parts, fps, cameras):
             clips.append({"path": Path(found["path"]), "at": at, "frames": last - at,
                           "source": (at / fps - place["offset"]) / place["speed"],
                           "camera": {"width": info["width"], "height": info["height"], "fps": info["fps"],
-                                     "timecode": info.get("timecode", 0), "frames": info["frames"]}})
+                                     "timecode": info.get("timecode", 0), "frames": info["frames"]},
+                          **({"wide": True} if found.get("role") == WIDE else {})})
     return clips
 
 
