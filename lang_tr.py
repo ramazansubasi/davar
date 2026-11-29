@@ -808,14 +808,73 @@ TRANSLATIONS = {
         "Tek kameralı çekimlerde kullanılamaz.",
     "Content Analysis": "İçerik Analizi",
     "Visual Assets": "Görsel Malzeme",
-    "Arranges the photos, documents and footage to cut in, according to what is being said.":
-        "Konuşulan konulara göre araya girecek fotoğraf, belge ve görüntüleri düzenler.",
-    "Lists the places, people and documents named in the text: which visual should go where.":
-        "Metinde adı geçen yer, kişi ve belgeleri listeler: nereye hangi görsel girmeli.",
-    "Places the visuals you choose at the right time, with a slow zoom.":
-        "Seçtiğin görselleri doğru zamana, yavaş yakınlaştırmayla yerleştirir.",
-    "The scope of this workflow is not settled yet; the others come first.":
-        "Bu iş akışının kapsamı henüz netleşmedi; önce diğerleri bitecek.",
+    "Cuts in pictures where the talk names something that can be shown: an AI lists the places, people, "
+    "documents and events named, you put a picture for each in a folder, and Davar places them full screen "
+    "with a slow zoom on the Rough Cut timeline, below the titles.":
+        "Konuşmada gösterilebilecek bir şeyin adı geçtiğinde araya görsel koyar: bir yapay zekâ adı geçen yerleri, "
+        "kişileri, belgeleri ve olayları listeler, sen her biri için bir görseli klasöre koyarsın, Davar da "
+        "onları tam ekran ve yavaş yakınlaştırmayla Kaba Kurgu çizelgesine, yazıların altına yerleştirir.",
+    "1. Suggestions": "1. Öneriler",
+    "The first Start asks which places, people, documents, institutions and events named in the talk a picture "
+    "could show, and when. They are listed next to the video (<video>_visuals.txt) and a folder is made for the "
+    "pictures (<video>_visuals). The speakers, who are left out, come from the Titles page.":
+        "İlk Başlat, konuşmada adı geçen yerlerden, kişilerden, belgelerden, kurumlardan ve olaylardan hangilerinin "
+        "bir görselle gösterilebileceğini ve ne zaman geçtiğini sorar. Liste videonun yanına yazılır "
+        "(<video>_visuals.txt) ve görseller için bir klasör açılır (<video>_visuals). Dışarıda bırakılan "
+        "konuşmacılar Yazılar sayfasından alınır.",
+    "Ask again, though suggestions are already written": "Öneriler yazılmış olsa da yeniden sor",
+    "Open the list": "Listeyi aç",
+    "Open the pictures' folder": "Görsel klasörünü aç",
+    "Without Claude Code the prompt is copied: paste it into an AI chat, and its whole answer here.":
+        "Claude Code yoksa istem kopyalanır: onu bir yapay zekâ sohbetine, cevabının tamamını da buraya yapıştır.",
+    "Read the answer": "Cevabı oku",
+    "2. Pictures": "2. Görseller",
+    "Put a picture for a suggestion in the folder, named by its number: 03.jpg or 03 town hall.png. One line per "
+    "picture: time | picture | subject. The time is on the Rough Cut timeline; the picture is the number of a "
+    "suggestion or the path of a file. Start places those whose picture is there, and leaves the rest waiting.":
+        "Bir önerinin görselini klasöre, önerinin numarasıyla adlandırarak koy: 03.jpg ya da 03 belediye.png. "
+        "Her görsel bir satır: zaman | görsel | konu. Zaman Kaba Kurgu çizelgesine göredir; görsel, bir önerinin "
+        "numarası ya da bir dosyanın yoludur. Başlat görseli olanları yerleştirir, ötekiler bekler.",
+    "Take the suggestions": "Önerileri al",
+    "Full screen with a slow zoom, cut in and out. A picture of another shape, such as a document, is shown "
+    "whole over a blurred copy of itself. The clips are written next to the timeline (visual_01_….mp4).":
+        "Tam ekran, yavaş yakınlaştırmayla; doğrudan girer, doğrudan çıkar. Belge gibi başka biçimdeki bir görsel, "
+        "kendisinin bulanık bir kopyası üstünde bütün olarak gösterilir. Klipler çizelgenin yanına yazılır "
+        "(visual_01_….mp4).",
+    "Claude Code lists them with your Claude subscription, in a few minutes. It is sent the transcript.":
+        "Claude Code onları Claude aboneliğinle birkaç dakikada listeler. Ona döküm gönderilir.",
+    "Claude Code is not installed on this computer, so the prompt is copied for an AI chat.":
+        "Bu bilgisayarda Claude Code kurulu değil; istem bir yapay zekâ sohbeti için kopyalanır.",
+    "No suggestions yet.": "Henüz öneri yok.",
+    "{n} suggestions are written.": "{n} öneri yazıldı.",
+    "No suggestions yet: press Start to ask for them.": "Henüz öneri yok: istemek için Başlat'a bas.",
+    "Pictures found: {found} of {lines}": "Bulunan görsel: {lines} satırdan {found}",
+    "A line of the pictures cannot be read": "Görsel satırlarından biri okunamıyor",
+    "Claude Code is listing the pictures (a few minutes)": "Claude Code görselleri listeliyor (birkaç dakika)",
+    "No picture is in the folder yet. Name each by the number of its suggestion (03.jpg or 03 town hall.png) "
+    "and press Start again.":
+        "Klasörde henüz görsel yok. Her birini önerisinin numarasıyla adlandır (03.jpg ya da 03 belediye.png) ve "
+        "Başlat'a yeniden bas.",
+    "asks Claude Code for the pictures to cut in; places those already in its folder":
+        "araya girecek görselleri Claude Code'a sorar; klasöründe olanları yerleştirir",
+    "it needs Claude Code to run unattended": "başında beklemeden çalışması için Claude Code gerekiyor",
+    "run Transcribe first; the suggestions are made from the transcript.":
+        "önce İlk Analiz'i çalıştır; öneriler dökümden çıkarılır.",
+    "{path} could not be read; ask for the suggestions again.": "{path} okunamadı; önerileri yeniden iste.",
+    "could not read the line “{line}”. It reads: time | picture | subject":
+        "“{line}” satırı okunamadı. Şöyle yazılır: zaman | görsel | konu",
+    "Making the picture clips ({n} of {total})": "Görsel klipleri yapılıyor ({n} / {total})",
+    "Suggestions  : {n}, listed in {path}": "Öneriler    : {n} tane, listesi: {path}",
+    "Pictures go in: {path}": "Görsellerin klasörü: {path}",
+    "Name each picture by the number of its suggestion (03.jpg or 03 town hall.png) and press Start again to "
+    "put them on the timeline.":
+        "Her görseli önerisinin numarasıyla adlandır (03.jpg ya da 03 belediye.png) ve çizelgeye yerleştirmek "
+        "için Başlat'a yeniden bas.",
+    "Pictures placed: {n}": "Yerleştirilen görsel: {n}",
+    "Waiting for a picture: {list}": "Görsel bekleyenler: {list}",
+    "Did not fit before the end: {list}": "Sona sığmadı: {list}",
+    "Placed on the Rough Cut timeline, on a track below the titles and the logo.":
+        "Kaba Kurgu çizelgesine, yazıların ve logonun altındaki kendi izine yerleştirildi.",
     "Publish": "Yayın",
     "Draws the YouTube thumbnail on a good frame of the video and writes what is pasted into YouTube Studio "
     "into one sheet: the title, the description with its chapters, the tags and the subtitle file, checked "
@@ -1013,6 +1072,7 @@ TRANSLATIONS = {
     "Content Analysis suggested no clips": "İçerik Analizi klip önermedi",
     "{workflow} skipped: {reason}": "{workflow} atlandı: {reason}",
     "Full process finished in {minutes:.0f} min:": "Tam Süreç {minutes:.0f} dakikada bitti:",
+    "Full process finished in {seconds:.0f} s:": "Tam Süreç {seconds:.0f} saniyede bitti:",
     "The rest did not run: the steps after {step} work on what it makes.":
         "Geri kalanlar çalışmadı: {step} adımından sonrakiler onun ürettiğiyle çalışır.",
     "Stopped as asked.": "İstendiği gibi durduruldu.",

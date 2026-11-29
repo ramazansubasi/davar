@@ -65,6 +65,12 @@ class FullProcess(unittest.TestCase):
         self.assertTrue(lines[2].endswith("(no transcript)"))
         self.assertTrue(lines[3].startswith("  3. CONTENT: "))
 
+    def test_a_short_process_is_told_in_seconds(self):
+        times = iter([0.0, 45.0])
+        run = chain.Run(["publish"], clock=lambda: next(times))
+        run.ended(run.next(), "done")
+        self.assertIn("45 s", run.report(NAMES).splitlines()[0])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,7 +12,7 @@ The name nods to two things: **Da**Vinci **R**esolve, and *Katır* ("mule"), İl
 
 ## Workflows
 
-Eight of the ten workflows work; two are planned. **Full Process**, at the top of the menu, runs them one after the other.
+Nine of the ten workflows work; one is planned. **Full Process**, at the top of the menu, runs them one after the other.
 
 | No | Workflow | Status | What it does |
 |---|---|---|---|
@@ -23,7 +23,7 @@ Eight of the ten workflows work; two are planned. **Full Process**, at the top o
 | 05 | Multicam Edit | planned | Picks the camera of whoever is speaking |
 | 06 | Content Analysis | works | Has Claude Code or an AI chat of your choice write the YouTube texts: titles, description with chapters, tags, social clip candidates |
 | 07 | Titles | works | Makes a transparent lower third with a soft entrance and exit for a speaker's name and title, and for the topic being talked about, and places them on the timeline |
-| 08 | Visual Assets | planned | Places photos and documents to cut in |
+| 08 | Visual Assets | works | Lists what the talk names that a picture could show; places your pictures full screen with a slow zoom on the timeline |
 | 09 | Social Clips | works | Cuts a chosen range into a vertical Reels / Shorts video with headline, subtitles and cover |
 | 10 | Publish | works | Draws the YouTube thumbnail on a good frame and writes the upload sheet: title, description with chapters, tags, subtitle file |
 
@@ -257,6 +257,15 @@ In the **Logo** card, tick **Put it in a corner of the picture** and choose the 
 
 The look of the topic titles comes from a brand folder, `.davar/brand` in your home folder: Montserrat is used when its files (`Montserrat-ExtraBold.ttf`, `-Bold`, `-SemiBold`) are in its `fonts` folder, a common bold font otherwise. The logo is any picture you choose on the page.
 
+## 08 Visual Assets
+
+Pictures cut in where the talk names something that can be shown. It works in two steps, from the transcript (run Transcribe first; with a Rough Cut timeline the times follow it):
+
+1. **Suggestions.** The first Start asks Claude Code (or, without it, copies a prompt for an AI chat, whose answer is pasted back) which places, people, documents, institutions and events named in the talk a picture could show: 8 to 25 of them, never the speakers in the studio. Each comes with the words in which it is named and what to look for, and its time is moved to the moment those words begin. They are listed in `<video>_visuals.txt`, and a folder is made for the pictures, `<video>_visuals`.
+2. **Pictures.** Put a picture for a suggestion in that folder, named by its number: `03.jpg` or `03 town hall.png` (jpg, png, webp, tif, bmp). The lines on the page, `time | picture | subject`, can also name any picture file or be added by hand. Start makes a clip of each picture that is there and puts them on the Rough Cut timeline (or on a timeline of the whole video when it has none) at their times; the others wait for their picture.
+
+Each picture is shown full screen for five seconds (three to twelve), slowly growing to 106%, cut in and out. A picture of another shape, such as a portrait document or a transparent logo, is shown whole over a blurred, darkened copy of itself. The clips (`visual_01_….mp4`, H.264, of the video's size and frame rate) go on the track right above the video, so the names, the topic titles and the logo stay above them; running Rough Cut or Titles again keeps them, and placing the pictures again replaces only them. Picture-in-picture, PDF pages and video footage are not done yet.
+
 ## 09 Social Clips
 
 Cuts the time range you give from a landscape video into a 1080x1920 vertical video: the speaker's frame over a blurred background, a short kicker and up to two headline lines on top. Optionally it adds subtitles and a 2.5 second intro cover. Loudness is brought to the social media level (-14 LUFS).
@@ -280,12 +289,13 @@ Nothing is uploaded: that would need a key of a Google account. Content Analysis
 
 ## Full Process
 
-Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Content Analysis, Titles, Social Clips and Publish; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
+Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Content Analysis, Visual Assets, Titles, Social Clips and Publish; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
 
 Nothing is asked while it runs:
 
 - **Rough Cut** cuts only the candidates it is sure of, as with **Show me the candidates before cutting** unticked. The unsure ones stay in; open the Rough Cut page afterwards to go through them.
 - **Content Analysis** asks Claude Code when it is installed. Without it the prompt is only copied, so the Titles get no chapters and Social Clips no candidates.
+- **Visual Assets** asks Claude Code for the suggestions the first time and places the pictures already in their folder; without Claude Code it is skipped.
 - **Titles** makes the names written on its page, takes the chapters Content Analysis has just written as topic titles (when **Topic titles** is ticked there) and puts the logo in its corner.
 - **Social Clips** makes every candidate of Content Analysis, with the kicker, framing and extras set on its page.
 - **Publish** draws the thumbnail on the best frame with the first suggested text and writes the upload sheet with the first suggested title; choose others on its page afterwards and press Start again.

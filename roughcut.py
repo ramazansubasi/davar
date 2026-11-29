@@ -556,8 +556,13 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
     picture of the size of the video, such as a logo in a corner, shown on a track of its
     own above everything from the start of the timeline to its end. `markers` are (frame of
     the video, note) pairs, shown in Resolve as markers on the clip holding that frame.
+
+    Pictures cut in by Visual Assets (overlays whose file name starts with "visual_") go on the
+    track right above the video, the titles above them and the still above all; without such
+    pictures the titles are on the first track above the video and the still on the second.
     """
     fps = info["fps"]
+    pictures = any(Path(o["path"]).name.startswith("visual_") for o in overlays)
 
     def t(frame):
         return f"{frame * fps.denominator}/{fps.numerator}s"
@@ -570,9 +575,10 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
         if place is None:
             continue
         path = Path(overlay["path"])
+        lane = 1 if path.name.startswith("visual_") or not pictures else 2
         assets.setdefault(path, (f"r{len(assets) + 3}", overlay["frames"]))
         above.setdefault(place[0], []).append(
-            f'              <asset-clip name={quoteattr(path.stem)} lane="1" offset="{t(zero + place[1])}" start="0s" '
+            f'              <asset-clip name={quoteattr(path.stem)} lane="{lane}" offset="{t(zero + place[1])}" start="0s" '
             f'duration="{t(overlay["frames"])}" tcFormat="NDF" ref="{assets[path][0]}"/>')
     notes = {}  # part index -> marker lines
     for frame, note in sorted(markers):
@@ -616,7 +622,8 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
                 f'start="{t(zero + start)}" duration="{t(end - start)}" tcFormat="NDF" ref="r2"')
         inside = list(above.get(index, []))
         if still and index == 0:  # the picture rides on the first part and lasts the whole timeline
-            inside.append(f'              <video name={quoteattr(Path(still).stem)} lane="2" offset="{t(zero + start)}" '
+            inside.append(f'              <video name={quoteattr(Path(still).stem)} lane="{3 if pictures else 2}" '
+                          f'offset="{t(zero + start)}" '
                           f'ref="rs" start="0s" duration="{t(sum(b - a for a, b in parts))}"/>')
         scale, x, y = framings[index] if framings else WIDE
         if (scale, x, y) != WIDE:  # the picture's own adjustments come before the clips above it

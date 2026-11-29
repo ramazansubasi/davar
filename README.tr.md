@@ -12,7 +12,7 @@ Adı iki yere selam veriyor: **Da**Vinci **R**esolve'a ve bu işin Türkiye'deki
 
 ## İş akışları
 
-On iş akışından sekizi çalışıyor, ikisi planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
+On iş akışından dokuzu çalışıyor, biri planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
 
 | No | İş akışı | Durum | Ne yapar |
 |---|---|---|---|
@@ -23,7 +23,7 @@ On iş akışından sekizi çalışıyor, ikisi planlandı. Menünün en üstün
 | 05 | Çok Kamera Kurgusu | planlandı | Kim konuşuyorsa onun kamerasını seçer |
 | 06 | İçerik Analizi | çalışıyor | YouTube metinlerini Claude Code'a ya da seçtiğin bir yapay zekâ sohbetine yazdırır: başlıklar, bölüm zamanlı açıklama, etiketler, sosyal klip adayları |
 | 07 | Yazılar | çalışıyor | Konuşmacı adı ve unvanı, bir de konuşulan gündem için saydam zeminli, yumuşak giriş-çıkışlı KJ (alt bant) videoları üretir ve zaman çizelgesine yerleştirir |
-| 08 | Görsel Malzeme | planlandı | Araya girecek fotoğraf ve belgelerin yerleşimi |
+| 08 | Görsel Malzeme | çalışıyor | Konuşmada adı geçip görselle gösterilebilecekleri listeler; görsellerini tam ekran, yavaş yakınlaştırmayla çizelgeye yerleştirir |
 | 09 | Sosyal Klipler | çalışıyor | Seçilen aralığı başlık, altyazı ve kapakla dikey Reels / Shorts olarak keser |
 | 10 | Yayın | çalışıyor | YouTube kapak görselini iyi bir kareye çizer ve yükleme sayfasını yazar: başlık, bölümleriyle açıklama, etiketler, altyazı dosyası |
 
@@ -251,6 +251,15 @@ Her satıra bir tane `zaman | başlık` yaz ya da **İçerik Analizi'nin bölüm
 
 Gündem KJ'lerinin görünümü kullanıcı klasöründeki `.davar/brand` marka klasöründen gelir: `fonts` klasöründe Montserrat dosyaları (`Montserrat-ExtraBold.ttf`, `-Bold`, `-SemiBold`) varsa onlar, yoksa yaygın bir kalın yazı tipi kullanılır. Logo, sayfada seçtiğin herhangi bir resimdir.
 
+## 08 Görsel Malzeme
+
+Konuşmada gösterilebilecek bir şeyin adı geçtiğinde araya giren görseller. Dökümden iki adımda çalışır (önce İlk Analiz'i çalıştır; Kaba Kurgu çizelgesi varsa zamanlar ona göredir):
+
+1. **Öneriler.** İlk Başlat, konuşmada adı geçen yerlerden, kişilerden, belgelerden, kurumlardan ve olaylardan hangilerinin bir görselle gösterilebileceğini Claude Code'a sorar (o yoksa bir yapay zekâ sohbeti için istem kopyalanır, cevabı geri yapıştırılır): 8 ile 25 arası, stüdyodaki konuşmacılar hariç. Her biri adının geçtiği sözcükler ve neyin aranacağıyla gelir; zamanı da o sözcüklerin başladığı ana kaydırılır. Liste `<video>_visuals.txt` dosyasına yazılır ve görseller için `<video>_visuals` klasörü açılır.
+2. **Görseller.** Bir önerinin görselini o klasöre önerinin numarasıyla adlandırarak koy: `03.jpg` ya da `03 belediye.png` (jpg, png, webp, tif, bmp). Sayfadaki `zaman | görsel | konu` satırları herhangi bir görsel dosyasını da gösterebilir, elle de eklenebilir. Başlat, görseli olan her satırdan bir klip yapar ve onları zamanlarında Kaba Kurgu çizelgesine (yoksa videonun tamamından bir çizelgeye) yerleştirir; ötekiler görsellerini bekler.
+
+Her görsel beş saniye (üç ile on iki arası) tam ekran gösterilir, yavaşça %106'ya büyür, doğrudan girip çıkar. Dikey bir belge ya da saydam bir logo gibi başka biçimdeki bir görsel, kendisinin bulanık ve karartılmış bir kopyası üstünde bütün olarak gösterilir. Klipler (`visual_01_….mp4`, H.264, videonun boyutunda ve kare hızında) videonun hemen üstündeki ize girer; isimler, gündem KJ'leri ve logo onların üstünde kalır. Kaba Kurgu ya da Yazılar yeniden çalışınca kalırlar, görseller yeniden yerleştirilince yalnızca onlar değişir. Resim içinde resim, PDF sayfaları ve video görüntüleri henüz yapılmıyor.
+
 ## 09 Sosyal Klipler
 
 Yatay bir videodan verdiğin zaman aralığını 1080x1920 dikey video olarak keser: bulanık arka plan üstünde konuşmacı kadrajı, üstte kısa bir yazı ve iki satıra kadar başlık. İsteğe bağlı olarak altyazı ve 2,5 saniyelik bir giriş kapağı ekler. Ses yüksekliği sosyal medya düzeyine (-14 LUFS) getirilir.
@@ -274,12 +283,13 @@ Hiçbir şey yüklenmez: bunun için bir Google hesabının anahtarı gerekirdi.
 
 ## Tam Süreç
 
-İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, döndüğünde zaman çizelgesi, YouTube metinleri, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki ayarları kullanır; onları orada bir kez ayarla, Davar hatırlar. Varsayılan olarak İlk Analiz, Kaba Kurgu, İçerik Analizi, Yazılar, Sosyal Klipler ve Yayın çalışır; Ses ve Görüntü de işaretlenebilir, o zaman sonraki adımlar onların yazdığı videoyla çalışır.
+İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, döndüğünde zaman çizelgesi, YouTube metinleri, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki ayarları kullanır; onları orada bir kez ayarla, Davar hatırlar. Varsayılan olarak İlk Analiz, Kaba Kurgu, İçerik Analizi, Görsel Malzeme, Yazılar, Sosyal Klipler ve Yayın çalışır; Ses ve Görüntü de işaretlenebilir, o zaman sonraki adımlar onların yazdığı videoyla çalışır.
 
 Çalışırken hiçbir şey sorulmaz:
 
 - **Kaba Kurgu** yalnızca emin olduğu adayları keser; **Adayları kesmeden önce bana göster** işaretsizmiş gibi. Emin olmadıkları kalır; sonra Kaba Kurgu sayfasını açıp onlara bakabilirsin.
 - **İçerik Analizi** kuruluysa Claude Code'a sorar. O yoksa istem yalnızca kopyalanır; bu durumda Yazılar bölüm, Sosyal Klipler aday bulamaz.
+- **Görsel Malzeme** ilk seferde önerileri Claude Code'a sorar ve klasörüne konmuş görselleri yerleştirir; Claude Code yoksa atlanır.
 - **Yazılar** sayfasına yazılan isimleri üretir, İçerik Analizi'nin az önce yazdığı bölümleri gündem KJ'si olarak alır (orada **Gündem KJ'leri** işaretliyse) ve logoyu köşesine koyar.
 - **Sosyal Klipler** İçerik Analizi'nin tüm adaylarını, sayfasındaki üst satır, kadraj ve eklerle üretir.
 - **Yayın** kapak görselini en iyi kareye, önerilen ilk yazıyla çizer ve yükleme sayfasını önerilen ilk başlıkla yazar; sonra sayfasında başkalarını seçip Başlat'a yeniden basabilirsin.

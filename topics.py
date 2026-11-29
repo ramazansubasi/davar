@@ -308,6 +308,8 @@ def place_on_timeline(video, made, folder=None):
     kept = [o for o in known["overlays"] if not o["path"].name.startswith("topic_") and o["path"].is_file()]
     busy = []
     for overlay in kept:
+        if overlay["path"].name.startswith("visual_"):  # a picture below does not hide a title
+            continue
         place = roughcut.timeline_place(parts, overlay["at"])
         if place is not None:
             busy.append((place[2] / fps, (place[2] + overlay["frames"]) / fps))

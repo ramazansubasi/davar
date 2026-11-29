@@ -10,7 +10,7 @@ import time
 from i18n import _
 
 # the steps in the order they run, by the key of their page
-STEPS = ("audio", "picture", "transcribe", "rough_cut", "content", "titles", "social_clips", "publish")
+STEPS = ("audio", "picture", "transcribe", "rough_cut", "content", "visuals", "titles", "social_clips", "publish")
 # the later steps work on what these make (the video, the transcript), so a failure stops the rest
 NEEDED = ("audio", "picture", "transcribe")
 
@@ -51,8 +51,9 @@ class Run:
     def report(self, names):
         """What happened, as readable text; `names` gives the name of each step's page."""
         words = {"done": _("done"), "nothing": _("nothing written"), "skipped": _("skipped"), "failed": _("failed")}
-        minutes = (self.clock() - self.started) / 60
-        lines = [_("Full process finished in {minutes:.0f} min:").format(minutes=minutes)]
+        seconds = self.clock() - self.started
+        lines = [_("Full process finished in {minutes:.0f} min:").format(minutes=seconds / 60) if seconds >= 90
+                 else _("Full process finished in {seconds:.0f} s:").format(seconds=seconds)]
         for n, key in enumerate(self.steps, 1):
             outcome, note = self.outcomes.get(key, ("", ""))
             state = words.get(outcome, _("did not run"))

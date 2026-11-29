@@ -39,6 +39,7 @@ import speakers  # noqa: E402
 import titles  # noqa: E402
 import topics  # noqa: E402
 import transcript  # noqa: E402
+import visuals  # noqa: E402
 from common import (SAMPLE_RATE, VERSION, DavarError, format_time, parse_ranges,  # noqa: E402
                     parse_time, run, video_info)
 from i18n import N_, _  # noqa: E402
@@ -1855,14 +1856,216 @@ class ContentAnalysisPage(Page):
         self.app.log(content.report_texts(result))
 
 
-class VisualAssetsPage(Planned):
+class VisualAssetsPage(Page):
     name = N_("Visual Assets")
-    description = N_("Arranges the photos, documents and footage to cut in, according to what is being said.")
-    will_do = (
-        N_("Lists the places, people and documents named in the text: which visual should go where."),
-        N_("Places the visuals you choose at the right time, with a slow zoom."),
-    )
-    needs = N_("The scope of this workflow is not settled yet; the others come first.")
+    description = N_("Cuts in pictures where the talk names something that can be shown: an AI lists the places, "
+                     "people, documents and events named, you put a picture for each in a folder, and Davar places "
+                     "them full screen with a slow zoom on the Rough Cut timeline, below the titles.")
+    key = "visuals"
+    general = ("direct", "seconds")
+    per_video = ("visual_rows",)
+
+    def build(self, parent):
+        self.direct = tk.BooleanVar(value=True)
+        self.ask_again = tk.BooleanVar(value=False)
+        self.seconds = tk.DoubleVar(value=visuals.SECONDS)
+
+        g = self.card(parent, None, _("1. Suggestions"),
+                      _("The first Start asks which places, people, documents, institutions and events named in "
+                        "the talk a picture could show, and when. They are listed next to the video "
+                        "(<video>_visuals.txt) and a folder is made for the pictures (<video>_visuals). The "
+                        "speakers, who are left out, come from the Titles page."))
+        self.direct_box = ttk.Checkbutton(g, text=_("Ask Claude Code straight away"), variable=self.direct,
+                                          style="Card.TCheckbutton")
+        self.direct_box.pack(anchor="w", pady=(8, 0))
+        self.direct_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
+        self.direct_status.pack(anchor="w")
+        ttk.Checkbutton(g, text=_("Ask again, though suggestions are already written"), variable=self.ask_again,
+                        style="Card.TCheckbutton").pack(anchor="w", pady=(8, 0))
+        self.suggest_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
+        self.suggest_status.pack(anchor="w", pady=(8, 0))
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.pack(anchor="w", pady=(8, 0))
+        self.list_button = ttk.Button(row, text=_("Open the list"), command=lambda: self._open("list"))
+        self.list_button.pack(side="left")
+        self.folder_button = ttk.Button(row, text=_("Open the pictures' folder"), command=lambda: self._open("pictures"))
+        self.folder_button.pack(side="left", padx=(8, 0))
+        ttk.Label(g, text=_("Without Claude Code the prompt is copied: paste it into an AI chat, and its whole "
+                            "answer here."), style="CardMuted.TLabel", wraplength=680,
+                  justify="left").pack(anchor="w", pady=(10, 0))
+        self.answer = tk.Text(g, height=4, bg=FIELD, fg=TEXT, insertbackground=TEXT, bd=0, highlightthickness=1,
+                              highlightbackground=BORDER, highlightcolor=ACCENT, font=("Consolas", 9),
+                              padx=8, pady=6, wrap="word")
+        self.answer.pack(fill="x", pady=(6, 0))
+        ttk.Button(g, text=_("Read the answer"), command=self._read_answer).pack(anchor="w", pady=(8, 0))
+
+        g = self.card(parent, None, _("2. Pictures"),
+                      _("Put a picture for a suggestion in the folder, named by its number: 03.jpg or "
+                        "03 town hall.png. One line per picture: time | picture | subject. The time is on the "
+                        "Rough Cut timeline; the picture is the number of a suggestion or the path of a file. "
+                        "Start places those whose picture is there, and leaves the rest waiting."))
+        self.rows_box = tk.Text(g, height=8, bg=FIELD, fg=TEXT, insertbackground=TEXT, bd=0, highlightthickness=1,
+                                highlightbackground=BORDER, highlightcolor=ACCENT, font=("Segoe UI", 11), padx=8,
+                                pady=6, wrap="none")
+        self.rows_box.pack(fill="x", pady=(8, 0))
+        self.rows_box.bind("<KeyRelease>", lambda _e: (self.refresh_state(), self.app.remember_soon()))
+        self.visual_rows = Held(lambda: self.rows_box.get("1.0", "end-1c"), self._set_rows)
+        ttk.Button(g, text=_("Take the suggestions"), command=self._take_suggestions).pack(anchor="w", pady=(8, 0))
+        self.pictures_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
+        self.pictures_status.pack(anchor="w", pady=(8, 0))
+
+        g = self.card(parent, None, _("Look"),
+                      _("Full screen with a slow zoom, cut in and out. A picture of another shape, such as a "
+                        "document, is shown whole over a blurred copy of itself. The clips are written next to "
+                        "the timeline (visual_01_….mp4)."))
+        box = ttk.Frame(g, style="Card.TFrame")
+        box.pack(anchor="w", pady=(8, 0))
+        ttk.Label(box, text=_("Time on screen"), style="Card.TLabel").pack(side="left")
+        ttk.Spinbox(box, textvariable=self.seconds, from_=3, to=12, increment=0.5, width=6,
+                    format="%.1f").pack(side="left", padx=(12, 6))
+        ttk.Label(box, text=_("s"), style="Card.TLabel").pack(side="left")
+
+    def _set_rows(self, text):
+        self.rows_box.delete("1.0", "end")
+        self.rows_box.insert("1.0", text)
+
+    def _rows(self):
+        return [x for x in self.rows_box.get("1.0", "end").splitlines() if x.strip()]
+
+    def _paths(self):
+        try:
+            return visuals.paths(self.app.video_path(), self.app.output_folder())
+        except DavarError:
+            return None
+
+    def _open(self, what):
+        where = self._paths()
+        if where is not None and where[what].exists():
+            os.startfile(where[what])
+
+    def _take_suggestions(self):
+        try:
+            found = visuals.load(self.app.video_path(), self.app.output_folder())
+        except DavarError as e:
+            self.app.log(_("Failed: {message}").format(message=e), error=True)
+            return
+        if not found:
+            self.app.log(_("No suggestions yet: press Start to ask for them."), error=True)
+            return
+        self._set_rows(visuals.suggestion_rows(found))
+        self.refresh_state()
+        self.app.remember_soon()
+
+    def missing(self):
+        where = self._paths() if self.app.video_path().is_file() else None
+        installed = ai.claude_path() is not None
+        self.direct_box.configure(state="normal" if installed else "disabled")
+        self.direct_status.configure(text=(
+            _("Claude Code lists them with your Claude subscription, in a few minutes. It is sent the transcript.")
+            if installed else _("Claude Code is not installed on this computer, so the prompt is copied for an AI chat.")))
+        if where is None:
+            return ""
+        try:
+            found = visuals.load(self.app.video_path(), self.app.output_folder())
+        except DavarError:
+            found = []
+        self.suggest_status.configure(text=_("{n} suggestions are written.").format(n=len(found)) if found
+                                      else _("No suggestions yet."))
+        for button, path in ((self.list_button, where["list"]), (self.folder_button, where["pictures"])):
+            button.configure(state="normal" if path.exists() else "disabled")
+        try:
+            rows = visuals.parse_rows(self._rows(), where["pictures"])
+        except DavarError as e:
+            self.pictures_status.configure(text=str(e))
+            return _("A line of the pictures cannot be read")
+        self.pictures_status.configure(text=_("Pictures found: {found} of {lines}").format(
+            found=sum(1 for row in rows if row["picture"] is not None), lines=len(rows)) if rows else "")
+        if not found and not rows and not self.app.transcript():
+            return _("Run Transcribe first")
+        return ""
+
+    def _people(self):
+        return next(p for p in self.app.pages if isinstance(p, ContentAnalysisPage))._people()
+
+    def asks(self):
+        """Whether Start asks for suggestions (else it only places the pictures)."""
+        where = self._paths()
+        return self.ask_again.get() or where is None or not where["json"].is_file()
+
+    def read_settings(self):
+        saved = self.app.transcript()
+        return dict(video=self.app.video_path(), folder=self.app.output_folder(),
+                    words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
+                    people=self._people(), ask=self.asks(), direct=self.direct.get() and ai.claude_path() is not None,
+                    rows=self._rows(), seconds=float(self.seconds.get()))
+
+    def run(self, settings, progress):
+        s = settings
+        result = {}
+        rows = s["rows"]
+        if s["ask"]:
+            written = visuals.prepare(s["video"], s["words"], s["folder"], s["language"], s["people"],
+                                      progress=progress)
+            result["written"] = written
+            if not s["direct"]:
+                result["output"] = written["prompt_file"]
+                return result
+            progress(30, _("Claude Code is listing the pictures (a few minutes)"))
+            answer = ai.ask_claude(written["prompt"])
+            result["suggested"] = visuals.finish(s["video"], answer, s["words"], s["folder"], s["language"])
+            rows = visuals.suggestion_rows(result["suggested"]["suggestions"]).splitlines()
+            result["rows"] = "\n".join(rows)
+            result["output"] = result["suggested"]["list"]
+        if not rows:  # nothing written on the page yet: the suggestions are the lines
+            rows = visuals.suggestion_rows(visuals.load(s["video"], s["folder"])).splitlines()
+            result["rows"] = "\n".join(rows)
+        pictures = visuals.paths(s["video"], s["folder"])["pictures"]
+        if any(row["picture"] is not None for row in visuals.parse_rows(rows, pictures)):
+            result["placed"] = visuals.place(s["video"], rows, s["folder"], s["seconds"], progress=progress)
+            result["output"] = result["placed"]["timeline"]
+        elif "suggested" not in result:
+            result["waiting"] = len(rows)
+            result["output"] = pictures
+        return result
+
+    def finish(self, result):
+        if "rows" in result:
+            self._set_rows(result["rows"])
+            self.ask_again.set(False)
+        if "written" in result and "suggested" not in result:
+            self.app.clipboard_clear()
+            self.app.clipboard_append(result["written"]["prompt"])
+        return result
+
+    def result_text(self, result):
+        text = []
+        if "suggested" in result:
+            text.append(visuals.report_suggestions(result["suggested"]))
+        elif "written" in result:
+            text.append(content.report_prompt(result["written"]))
+        if "placed" in result:
+            text.append(visuals.report_placed(result["placed"]))
+        elif "waiting" in result:
+            text.append(_("No picture is in the folder yet. Name each by the number of its suggestion "
+                          "(03.jpg or 03 town hall.png) and press Start again."))
+        return "\n\n".join(text)
+
+    def _read_answer(self):
+        if not self.app.video.get().strip() or not self.app.video_path().is_file():
+            self.app.log(_("Choose a video at the top first"), error=True)
+            return
+        saved = self.app.transcript()
+        try:
+            result = visuals.finish(self.app.video_path(), self.answer.get("1.0", "end"),
+                                    saved["words"] if saved else None, self.app.output_folder(),
+                                    saved.get("language", "tr") if saved else "tr")
+        except DavarError as e:
+            self.app.log(_("Failed: {message}").format(message=e), error=True)
+            return
+        self._set_rows(visuals.suggestion_rows(result["suggestions"]))
+        self.app.remember_soon()
+        self.refresh_state()
+        self.app.log(visuals.report_suggestions(result))
 
 
 class PublishPage(Page):
@@ -2048,11 +2251,12 @@ class FullProcessPage(Page):
         ("transcribe", N_("only once; a transcript already saved is used")),
         ("rough_cut", N_("cuts the sure candidates without showing the list")),
         ("content", N_("asks Claude Code; without it the prompt is only copied")),
+        ("visuals", N_("asks Claude Code for the pictures to cut in; places those already in its folder")),
         ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
         ("social_clips", N_("makes every clip Content Analysis suggests")),
         ("publish", N_("the thumbnail on the best frame and the upload sheet")),
     )
-    ON = ("transcribe", "rough_cut", "content", "titles", "social_clips", "publish")
+    ON = ("transcribe", "rough_cut", "content", "visuals", "titles", "social_clips", "publish")
     general = tuple("do_" + key for key, _hint in STEPS)
 
     def build(self, parent):
@@ -2165,6 +2369,8 @@ class FullProcessPage(Page):
             page._take_candidates()
             if not page._ticked():
                 return _("Content Analysis suggested no clips")
+        if key == "visuals" and page.asks() and not (page.direct.get() and ai.claude_path() is not None):
+            return _("it needs Claude Code to run unattended")
         if key == "publish" and self.fresh_content:
             page.forget()  # the texts and the frame come from what Content Analysis has just written
         return page.missing()
