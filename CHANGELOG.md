@@ -18,6 +18,10 @@
 
 - When the speakers are told apart, short turns are given to a neighbour shortest first, so that a single word heard louder on the other microphone, or in the other voice, no longer hands that person a whole short turn.
 
+### Fixed
+
+- On a laptop, or with enlarged text in Windows' display settings, the window was taller than the screen and the last workflows in the menu could not be reached. The window now opens to fit the screen (filling it when it is smaller than the usual size); in a low window the menu, the header and the log take less room, the menu scrolls when it still does not fit, and descriptions wrap to the width there is.
+
 ## 0.4.0 - 2026-11-25
 
 ### Added

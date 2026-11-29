@@ -59,6 +59,8 @@ ACCENT = "#FF7880"
 CUT = "#FF4B55"  # the sound or word that will be cut
 AMBER = "#F2B84B"  # low confidence
 SPEECH_LANGUAGES = ["tr", "en", "de", "fr", "es", "it", "pt", "nl", "ru", "ar"]
+WINDOW = (1180, 900)  # the size the window opens at when the screen has room for it
+COMPACT_BELOW = 820  # a window less tall than this (a laptop) packs everything closer together
 
 
 def font_ok():
@@ -69,6 +71,50 @@ def font_ok():
 def media_types():
     return [(_("Video and audio files"), "*.mp4 *.mov *.mkv *.avi *.mts *.m4v *.webm *.wav *.mp3"),
             (_("All files"), "*.*")]
+
+
+def scrolling(holder, background):
+    """A frame inside `holder` that scrolls with the mouse wheel and shows a scroll bar when
+    what it holds does not fit; returns the frame to fill."""
+    # asking for no size of its own, the canvas leaves room for the scroll bar in a narrow holder
+    canvas = tk.Canvas(holder, bg=background, highlightthickness=0, bd=0, width=1, height=1)
+    bar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
+    inner = tk.Frame(canvas, bg=background)
+    window = canvas.create_window((0, 0), window=inner, anchor="nw")
+    canvas.configure(yscrollcommand=bar.set)
+    canvas.pack(side="left", fill="both", expand=True)
+
+    def fits():
+        return inner.winfo_reqheight() <= canvas.winfo_height()
+
+    def refresh(_event=None):
+        canvas.configure(scrollregion=(0, 0, inner.winfo_reqwidth(), inner.winfo_reqheight()))
+        if fits():
+            bar.pack_forget()
+            canvas.yview_moveto(0)
+        elif not bar.winfo_ismapped():
+            bar.pack(side="right", fill="y", padx=(8, 0))
+
+    def wheel(event):
+        if not fits():
+            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+
+    inner.bind("<Configure>", refresh)
+    canvas.bind("<Configure>", lambda e: (canvas.itemconfigure(window, width=e.width), refresh()))
+    holder.bind("<Enter>", lambda _e: holder.bind_all("<MouseWheel>", wheel))
+    holder.bind("<Leave>", lambda _e: holder.unbind_all("<MouseWheel>"))
+    return inner
+
+
+def fluid(label, widest):
+    """Let a label's text wrap at the width it is given, up to `widest`, so that it is not
+    cut off in a narrow window. The label must be packed to fill its width."""
+    def fit(event):
+        width = max(min(event.width, widest), 200)
+        if int(str(label.cget("wraplength") or 0)) != width:
+            label.configure(wraplength=width)
+    label.bind("<Configure>", fit)
+    return label
 
 
 class Held:
@@ -109,8 +155,8 @@ class Page(ttk.Frame):
                     side="right", padx=(0, 10))
             self.status = ttk.Label(top, text="", style="PanelMuted.TLabel")
             self.status.pack(side="right", padx=14)
-        ttk.Label(self, text=_(self.description), style="PanelMuted.TLabel", wraplength=760,
-                  justify="left").pack(anchor="w", pady=(4, 14))
+        fluid(ttk.Label(self, text=_(self.description), style="PanelMuted.TLabel", wraplength=760, anchor="w",
+                        justify="left"), 760).pack(anchor="w", fill="x", pady=(4, 14))
         self.build(self._scroll_area())
         self.initial = self.values(self.general + self.per_video)  # what a fresh page shows
         for name in self.initial:
@@ -119,33 +165,7 @@ class Page(ttk.Frame):
 
     def _scroll_area(self):
         """The area holding the settings; scrolls with the mouse wheel when it does not fit."""
-        canvas = tk.Canvas(self, bg=PANEL, highlightthickness=0, bd=0)
-        bar = ttk.Scrollbar(self, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas, style="Panel.TFrame")
-        window = canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=bar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-
-        def fits():
-            return inner.winfo_reqheight() <= canvas.winfo_height()
-
-        def refresh(_event=None):
-            canvas.configure(scrollregion=(0, 0, inner.winfo_reqwidth(), inner.winfo_reqheight()))
-            if fits():
-                bar.pack_forget()
-                canvas.yview_moveto(0)
-            elif not bar.winfo_ismapped():
-                bar.pack(side="right", fill="y", padx=(8, 0))
-
-        def wheel(event):
-            if not fits():
-                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
-
-        inner.bind("<Configure>", refresh)
-        canvas.bind("<Configure>", lambda e: (canvas.itemconfigure(window, width=e.width), refresh()))
-        self.bind("<Enter>", lambda _e: self.bind_all("<MouseWheel>", wheel))
-        self.bind("<Leave>", lambda _e: self.unbind_all("<MouseWheel>"))
-        return inner
+        return scrolling(self, PANEL)
 
     # --- for subclasses to fill in ---------------------------------------------
     def build(self, parent):
@@ -205,8 +225,8 @@ class Page(ttk.Frame):
             ttk.Label(card, text=title, style="CardTitle.TLabel").pack(anchor="w")
         indent = 26 if variable is not None else 0
         if description:
-            ttk.Label(card, text=description, style="CardMuted.TLabel", wraplength=700,
-                      justify="left").pack(anchor="w", padx=(indent, 0))
+            fluid(ttk.Label(card, text=description, style="CardMuted.TLabel", wraplength=700, anchor="w",
+                            justify="left"), 700).pack(anchor="w", fill="x", padx=(indent, 0))
         body = ttk.Frame(card, style="Card.TFrame")
         body.pack(fill="x", padx=(indent, 0))
         if variable is not None:
@@ -1860,8 +1880,8 @@ class App(tk.Tk):
         super().__init__()
         self.title(f"Davar {VERSION}")
         self.configure(bg=BACKGROUND)
-        self.geometry("1180x900")
-        self.minsize(1040, 800)
+        self._size_to_screen()
+        self.compact = None  # whether the layout is packed closer for a low window; set by _fit
         self._style()
         self.video = tk.StringVar()
         self.folder = tk.StringVar()
@@ -1881,6 +1901,7 @@ class App(tk.Tk):
         self._build()
         self.after(100, self._poll)
         self.protocol("WM_DELETE_WINDOW", self._close)
+        self.bind("<Configure>", lambda e: self._fit() if e.widget is self else None)
         start = last.get("last_video")
         if len(sys.argv) > 1 and Path(sys.argv[1]).is_file():  # a file dropped onto the launcher
             start = sys.argv[1]
@@ -1888,6 +1909,35 @@ class App(tk.Tk):
             self.video.set(start)
 
     # --- layout -----------------------------------------------------------------
+    def _size_to_screen(self):
+        """Open at WINDOW's size, in the middle of the screen; on a smaller screen (a laptop, or
+        enlarged text in Windows' display settings) fill the screen instead."""
+        screen_w, screen_h = self.winfo_screenwidth(), self.winfo_screenheight()
+        width, height = min(WINDOW[0], screen_w - 40), min(WINDOW[1], screen_h - 90)  # taskbar, title bar
+        self.geometry(f"{width}x{height}+{(screen_w - width) // 2}+{max((screen_h - 90 - height) // 2, 0)}")
+        self.minsize(min(960, width), min(520, height))
+        if (width, height) != WINDOW:
+            try:
+                self.state("zoomed")
+            except tk.TclError:  # not on every system
+                pass
+
+    def _fit(self, force=False):
+        """In a low window the menu, the header and the log take less room, so the workflow's
+        settings keep theirs; the menu scrolls when it still does not fit."""
+        compact = self.winfo_height() < COMPACT_BELOW
+        if compact == self.compact and not force:
+            return
+        self.compact = compact
+        for button in self.menu_buttons:
+            button.configure(pady=4 if compact else 10)
+        self.header.configure(padding=(22, 8) if compact else (22, 16))
+        self.header.pack_configure(pady=(10, 8) if compact else (16, 12))
+        self.footer.configure(padding=(18, 8) if compact else (18, 12))
+        self.footer.pack_configure(pady=(0, 10) if compact else (0, 16))
+        self.bar.pack_configure(pady=(6, 6) if compact else (8, 10))
+        self.log_box.configure(height=3 if compact else 7)
+
     def _build(self):
         """Create every widget. Called again when the interface language changes."""
         if self.root_frame is not None:
@@ -1900,9 +1950,10 @@ class App(tk.Tk):
         self._footer(self.root_frame)
         middle = tk.Frame(self.root_frame, bg=BACKGROUND)
         middle.pack(fill="both", expand=True, padx=16)
-        menu = tk.Frame(middle, bg=BACKGROUND, width=250)
-        menu.pack(side="left", fill="y", pady=(0, 12))
-        menu.pack_propagate(False)
+        holder = tk.Frame(middle, bg=BACKGROUND, width=250)
+        holder.pack(side="left", fill="y", pady=(0, 12))
+        holder.pack_propagate(False)
+        menu = scrolling(holder, BACKGROUND)  # on a low screen the last workflows are scrolled to
         body = ttk.Frame(middle, style="Panel.TFrame")
         body.pack(side="left", fill="both", expand=True, padx=(12, 0), pady=(0, 12))
         for index, page_class in enumerate(PAGES):
@@ -1916,10 +1967,11 @@ class App(tk.Tk):
             self.menu_buttons.append(button)
         self.show(self.shown)
         self._recall()
+        self._fit(force=True)
         self.log(_("Davar is ready. Choose a video, then a workflow on the left."))
 
     def _header(self, parent):
-        top = ttk.Frame(parent, style="Panel.TFrame", padding=(22, 16))
+        top = self.header = ttk.Frame(parent, style="Panel.TFrame", padding=(22, 16))
         top.pack(fill="x", padx=16, pady=(16, 12))
         left = ttk.Frame(top, style="Panel.TFrame")
         left.pack(side="left")
@@ -1947,7 +1999,7 @@ class App(tk.Tk):
                   style="PanelMuted.TLabel", font=("Segoe UI", 8)).grid(row=2, column=1, sticky="w", pady=(2, 0))
 
     def _footer(self, parent):
-        bottom = ttk.Frame(parent, style="Panel.TFrame", padding=(18, 12))
+        bottom = self.footer = ttk.Frame(parent, style="Panel.TFrame", padding=(18, 12))
         bottom.pack(side="bottom", fill="x", padx=16, pady=(0, 16))
         row = ttk.Frame(bottom, style="Panel.TFrame")
         row.pack(fill="x")
