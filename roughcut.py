@@ -546,6 +546,16 @@ def write_marker_edl(path, markers, fps, title):
     Path(path).write_text("\r\n".join(lines), encoding="utf-8", newline="")
 
 
+def is_camera(overlay):
+    """Whether an overlay is another camera of Multicam Edit."""
+    return "camera" in overlay and not overlay.get("visual")
+
+
+def is_visual(overlay):
+    """Whether an overlay is a picture or footage cut in by Visual Assets."""
+    return bool(overlay.get("visual")) or Path(overlay["path"]).name.startswith("visual_")
+
+
 def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=None, still=None, markers=()):
     """Write the parts of the video one after the other as a timeline.
 
@@ -560,24 +570,25 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
     An overlay with "camera" is another camera's file shown by Multicam Edit: it also has
     "source", the second of that file shown at "at", and "camera", the file's "width", "height",
     "fps", "timecode" and "frames". It is placed as picture only (the sound stays the video's),
-    and cut where the part it starts in ends, so that it never runs on across a cut.
+    and cut where the part it starts in ends, so that it never runs on across a cut. The same with
+    "visual" is footage cut in by Visual Assets, placed the same way on the pictures' track.
 
-    The tracks above the video hold, from the lowest: the other cameras, the pictures cut in by
-    Visual Assets (file names starting with "visual_"), the titles, and the still above all;
-    a kind that is not there takes no track.
+    The tracks above the video hold, from the lowest: the other cameras, the pictures and footage
+    cut in by Visual Assets (file names starting with "visual_", or "visual"), the titles, and the
+    still above all; a kind that is not there takes no track.
     """
     fps = info["fps"]
-    has_cameras = any("camera" in o for o in overlays)
-    has_pictures = any(Path(o["path"]).name.startswith("visual_") for o in overlays)
+    has_cameras = any(is_camera(o) for o in overlays)
+    has_pictures = any(is_visual(o) for o in overlays)
     lane_titles = 1 + has_cameras + has_pictures
 
     def t(frame):
         return f"{frame * fps.denominator}/{fps.numerator}s"
 
     def lane_of(overlay):
-        if "camera" in overlay:
+        if is_camera(overlay):
             return 1
-        return 1 + has_cameras if Path(overlay["path"]).name.startswith("visual_") else lane_titles
+        return 1 + has_cameras if is_visual(overlay) else lane_titles
 
     name = video.stem
     zero = info.get("timecode", 0)  # the video's own start timecode: its source times count from there
@@ -595,11 +606,12 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
                 continue
             camera = overlay["camera"]
             rate = camera["fps"]
-            resource = cameras.setdefault(path, (f"rc{len(cameras) + 1}", camera))[0]
+            kind = "rv" if overlay.get("visual") else "rc"  # footage of Visual Assets, or another camera
+            resource = cameras.setdefault(path, (f"{kind}{len(cameras) + 1}", camera))[0]
             shown = camera["timecode"] + round((Fraction(overlay["source"]).limit_denominator(100000)
                                                 + Fraction(moved) / fps) * rate)
             above.setdefault(place[0], []).append(
-                f'              <video name={quoteattr(path.stem)} lane="1" offset="{t(zero + place[1])}" '
+                f'              <video name={quoteattr(path.stem)} lane="{lane_of(overlay)}" offset="{t(zero + place[1])}" '
                 f'ref="{resource}" start="{shown * rate.denominator}/{rate.numerator}s" duration="{t(length)}"/>')
             continue
         assets.setdefault(path, (f"r{len(assets) + 3}", overlay["frames"]))
@@ -707,10 +719,10 @@ def read_timeline(path, video, info):
                                  "at": frames(upper.get("offset")) - zero, "frames": frames(upper.get("duration"))})
             for picture in clip.findall("video"):
                 found = Path(url2pathname(unquote(urlparse(sources[picture.get("ref")]).path)))
-                if not picture.get("ref").startswith("rc"):
+                if not picture.get("ref").startswith(("rc", "rv")):
                     still = found
                     continue
-                asset = assets[picture.get("ref")]  # another camera
+                asset = assets[picture.get("ref")]  # another camera, or footage of Visual Assets
                 form = formats[asset.get("format")]
                 rate = 1 / Fraction(form.get("frameDuration").rstrip("s"))
                 begins = Fraction(asset.get("start", "0s").rstrip("s"))
@@ -719,7 +731,8 @@ def read_timeline(path, video, info):
                                  "source": float(Fraction(picture.get("start").rstrip("s")) - begins),
                                  "camera": {"width": int(form.get("width")), "height": int(form.get("height")),
                                             "fps": rate, "timecode": int(begins * rate),
-                                            "frames": int(Fraction(asset.get("duration").rstrip("s")) * rate)}})
+                                            "frames": int(Fraction(asset.get("duration").rstrip("s")) * rate)},
+                                 **({"visual": True} if picture.get("ref").startswith("rv") else {})})
             for marker in clip.findall("marker"):
                 markers.append((frames(marker.get("start")) - zero, marker.get("value", "")))
     except (OSError, ElementTree.ParseError, AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
@@ -1065,8 +1078,8 @@ def apply(state, output=None, review=False, close_up=None, places=(), speakers=2
     # name titles that Titles placed on an earlier cut of this video stay on the new one; the other
     # cameras of Multicam Edit do not, as their shots were cut to the joins of the earlier cut
     earlier = read_timeline(output, video, info)
-    titles = [o for o in earlier["overlays"] if o["path"].is_file() and "camera" not in o] if earlier else []
-    cameras_dropped = bool(earlier) and any("camera" in o for o in earlier["overlays"])
+    titles = [o for o in earlier["overlays"] if o["path"].is_file() and not is_camera(o)] if earlier else []
+    cameras_dropped = bool(earlier) and any(is_camera(o) for o in earlier["overlays"])
     still = earlier["still"] if earlier and earlier["still"] and earlier["still"].is_file() else None
     framed, by_microphone = None, False
     if close_up:

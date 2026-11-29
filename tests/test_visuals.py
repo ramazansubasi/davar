@@ -46,11 +46,12 @@ class Pictures(unittest.TestCase):
     def test_a_picture_is_found_by_its_number(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
-            for name in ("03 town hall.jpg", "13.png", "3.txt", "notes 3.jpg"):
+            for name in ("03 town hall.jpg", "13.png", "3.txt", "notes 3.jpg", "07 parliament.mp4"):
                 (folder / name).write_bytes(b"x")
             self.assertEqual(visuals.picture_for(3, folder).name, "03 town hall.jpg")
             self.assertEqual(visuals.picture_for(13, folder).name, "13.png")
             self.assertIsNone(visuals.picture_for(4, folder))
+            self.assertEqual(visuals.picture_for(7, folder).name, "07 parliament.mp4")
             self.assertIsNone(visuals.picture_for(1, folder / "missing"))
 
     def test_the_rows(self):
@@ -110,6 +111,29 @@ class Lanes(unittest.TestCase):
             self.assertEqual(lanes([title, picture]), {"topic_01": "2", "visual_01_town": "1", "logo": "3"})
             known = roughcut.read_timeline(output, video, info)
             self.assertEqual(sorted(o["path"].name for o in known["overlays"]), ["topic_01.mov", "visual_01_town.mp4"])
+
+    def test_footage_sits_with_the_pictures_and_comes_back_as_footage(self):
+        info = {"fps": Fraction(25), "frames": 2500, "width": 1920, "height": 1080, "duration": 100.0,
+                "audio_channels": 2, "audio_rate": 48000, "timecode": 0}
+        footage = {"width": 1280, "height": 720, "fps": Fraction(30), "timecode": 0, "frames": 900}
+        camera = dict(footage, fps=Fraction(50), frames=5000)
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            video, output = folder / "talk.mp4", folder / "talk_cut.fcpxml"
+            overlays = [{"path": folder / "05 parliament.mp4", "at": 250, "frames": 125, "source": 0.0,
+                         "camera": footage, "visual": True},
+                        {"path": folder / "close.mp4", "at": 0, "frames": 200, "source": 1.0, "camera": camera},
+                        {"path": folder / "topic_01.mov", "at": 100, "frames": 50}]
+            roughcut.write_fcpxml(output, video, info, [(0, 2500)], overlays=overlays)
+            text = output.read_text(encoding="utf-8")
+            self.assertIn('name="05 parliament" lane="2"', text)
+            self.assertIn('name="close" lane="1"', text)
+            self.assertIn('name="topic_01" lane="3"', text)
+            known = roughcut.read_timeline(output, video, info)
+            back = {o["path"].name: o for o in known["overlays"]}
+            self.assertTrue(back["05 parliament.mp4"]["visual"])
+            self.assertTrue(roughcut.is_camera(back["close.mp4"]))
+            self.assertFalse(roughcut.is_camera(back["05 parliament.mp4"]))
 
 
 if __name__ == "__main__":

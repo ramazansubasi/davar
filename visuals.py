@@ -32,6 +32,7 @@ GAP = 0.5  # seconds kept between two pictures
 LOOK_AHEAD = 22.0  # seconds after the time of a line in which its words are looked for
 PREFIX = "visual_"  # the clips' names start with this; the timeline tells them from the titles by it
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp")
+FOOTAGE = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".mts", ".webm")  # placed as it is, without its sound
 KINDS = ("place", "person", "document", "institution", "event")
 
 WORDING = {
@@ -228,13 +229,14 @@ def load(video, folder=None):
 
 
 def picture_for(number, folder):
-    """The picture put in the folder for suggestion `number` (03.jpg, 3.png, 03 town hall.webp), or None."""
+    """The picture or footage put in the folder for suggestion `number` (03.jpg, 3.png,
+    03 town hall.mp4), or None."""
     folder = Path(folder)
     if not folder.is_dir():
         return None
     for path in sorted(folder.iterdir()):
         match = re.match(r"(\d+)(\D|$)", path.stem)
-        if path.suffix.lower() in PICTURES and match and int(match.group(1)) == number:
+        if path.suffix.lower() in PICTURES + FOOTAGE and match and int(match.group(1)) == number:
             return path
     return None
 
@@ -329,6 +331,24 @@ def render(picture, output, info, seconds=SECONDS, zoom=ZOOM):
     return frames
 
 
+def footage_info(path):
+    """What the timeline needs of a piece of footage: its size, frame rate, start timecode and
+    length. Footage without sound will do, unlike a video for the other workflows."""
+    from fractions import Fraction
+    from common import STANDARD_FPS, run, start_timecode
+    data = json.loads(run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
+                            str(path)]))
+    stream = next((s for s in data["streams"] if s["codec_type"] == "video"), None)
+    if stream is None:
+        raise DavarError(_("{name} has no picture.").format(name=Path(path).name))
+    rate = Fraction(stream.get("avg_frame_rate") or "0/1") if not str(stream.get("avg_frame_rate", "0/0")).endswith(
+        "/0") else Fraction(stream["r_frame_rate"])
+    rate = min(STANDARD_FPS, key=lambda f: abs(f - rate)) if rate else Fraction(25)
+    duration = float(stream.get("duration") or data["format"]["duration"])
+    return {"width": int(stream["width"]), "height": int(stream["height"]), "fps": rate,
+            "timecode": start_timecode(data, rate), "frames": int(duration * rate)}
+
+
 def slug(text):
     """A short file name made of a subject: Tuzla Belediyesi → tuzla_belediyesi."""
     text = str(text).replace("İ", "i").replace("I", "ı").lower().translate(str.maketrans("çğıöşüâîû", "cgiosuaiu"))
@@ -356,7 +376,7 @@ def place(video, rows, folder=None, seconds=SECONDS, zoom=ZOOM, progress=None):
     total = sum(end - start for start, end in parts) / fps
     ready = [item for item in items if item["picture"] is not None]
     waiting = [item for item in items if item["picture"] is None]
-    overlays = [o for o in known["overlays"] if not o["path"].name.startswith(PREFIX) and o["path"].is_file()]
+    overlays = [o for o in known["overlays"] if not roughcut.is_visual(o) and o["path"].is_file()]
     placed, missed = [], []
     for n, (item, start) in enumerate(zip(ready, plan([item["time"] for item in ready], seconds, total))):
         if start is None:
@@ -365,10 +385,17 @@ def place(video, rows, folder=None, seconds=SECONDS, zoom=ZOOM, progress=None):
         if progress:
             progress(5 + 85 * n // max(len(ready), 1), _("Making the picture clips ({n} of {total})").format(
                 n=n + 1, total=len(ready)))
+        at = round(content.video_moment(parts, fps, start) * fps)
+        if item["picture"].suffix.lower() in FOOTAGE:  # footage is placed as it is, from its start
+            footage = footage_info(item["picture"])
+            frames = min(round(seconds * fps), round(footage["frames"] / float(footage["fps"]) * fps))
+            overlays.append({"path": item["picture"], "at": at, "frames": frames, "source": 0.0,
+                             "camera": footage, "visual": True})
+            placed.append({**item, "timeline": start, "clip": item["picture"]})
+            continue
         name = f"{PREFIX}{item['number'] or n + 1:02d}_{slug(item['subject'] or item['picture'].stem)}.mp4"
         clip = target / name
         frames = render(item["picture"], clip, info, seconds, zoom)
-        at = round(content.video_moment(parts, fps, start) * fps)
         overlays.append({"path": clip, "at": at, "frames": frames})
         placed.append({**item, "timeline": start, "clip": clip})
     if progress:

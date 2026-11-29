@@ -295,7 +295,7 @@ def make(video, cameras, words, folder=None, language="tr", main=WIDE, speakers_
                        shortest=shortest, longest=longest, rest=rest, main=main, available=available)
     step(90, _("Writing the timeline"))
     clips = camera_clips(shots, parts, fps, found)
-    overlays = [o for o in known["overlays"] if "camera" not in o and o["path"].is_file()] + clips
+    overlays = [o for o in known["overlays"] if not roughcut.is_camera(o) and o["path"].is_file()] + clips
     zoomed = bool(known["framings"]) and any(framing != roughcut.WIDE for framing in known["framings"])
     roughcut.write_fcpxml(output, video, info, parts, label=label, overlays=overlays, framings=None,
                           still=known["still"], markers=known["markers"])

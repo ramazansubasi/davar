@@ -2073,10 +2073,11 @@ class VisualAssetsPage(Page):
         ttk.Button(g, text=_("Read the answer"), command=self._read_answer).pack(anchor="w", pady=(8, 0))
 
         g = self.card(parent, None, _("2. Pictures"),
-                      _("Put a picture for a suggestion in the folder, named by its number: 03.jpg or "
-                        "03 town hall.png. One line per picture: time | picture | subject. The time is on the "
-                        "Rough Cut timeline; the picture is the number of a suggestion or the path of a file. "
-                        "Start places those whose picture is there, and leaves the rest waiting."))
+                      _("Put a picture or a piece of footage for a suggestion in the folder, named by its number: "
+                        "03.jpg, 03 town hall.png or 03.mp4. One line per picture: time | picture | subject. The "
+                        "time is on the Rough Cut timeline; the picture is the number of a suggestion or the path "
+                        "of a file. Start places those whose picture is there, and leaves the rest waiting. "
+                        "Footage is placed as it is, from its start, without its sound."))
         self.rows_box = tk.Text(g, height=8, bg=FIELD, fg=TEXT, insertbackground=TEXT, bd=0, highlightthickness=1,
                                 highlightbackground=BORDER, highlightcolor=ACCENT, font=("Segoe UI", 11), padx=8,
                                 pady=6, wrap="none")

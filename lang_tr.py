@@ -885,12 +885,14 @@ TRANSLATIONS = {
         "Claude Code yoksa istem kopyalanır: onu bir yapay zekâ sohbetine, cevabının tamamını da buraya yapıştır.",
     "Read the answer": "Cevabı oku",
     "2. Pictures": "2. Görseller",
-    "Put a picture for a suggestion in the folder, named by its number: 03.jpg or 03 town hall.png. One line per "
-    "picture: time | picture | subject. The time is on the Rough Cut timeline; the picture is the number of a "
-    "suggestion or the path of a file. Start places those whose picture is there, and leaves the rest waiting.":
-        "Bir önerinin görselini klasöre, önerinin numarasıyla adlandırarak koy: 03.jpg ya da 03 belediye.png. "
-        "Her görsel bir satır: zaman | görsel | konu. Zaman Kaba Kurgu çizelgesine göredir; görsel, bir önerinin "
-        "numarası ya da bir dosyanın yoludur. Başlat görseli olanları yerleştirir, ötekiler bekler.",
+    "Put a picture or a piece of footage for a suggestion in the folder, named by its number: 03.jpg, "
+    "03 town hall.png or 03.mp4. One line per picture: time | picture | subject. The time is on the Rough Cut "
+    "timeline; the picture is the number of a suggestion or the path of a file. Start places those whose picture "
+    "is there, and leaves the rest waiting. Footage is placed as it is, from its start, without its sound.":
+        "Bir önerinin görselini ya da video görüntüsünü klasöre, önerinin numarasıyla adlandırarak koy: 03.jpg, "
+        "03 belediye.png ya da 03.mp4. Her görsel bir satır: zaman | görsel | konu. Zaman Kaba Kurgu çizelgesine "
+        "göredir; görsel, bir önerinin numarası ya da bir dosyanın yoludur. Başlat görseli olanları yerleştirir, "
+        "ötekiler bekler. Video görüntüsü olduğu gibi, başından ve sessiz yerleştirilir.",
     "Take the suggestions": "Önerileri al",
     "Full screen with a slow zoom, cut in and out. A picture of another shape, such as a document, is shown "
     "whole over a blurred copy of itself. The clips are written next to the timeline (visual_01_….mp4).":
@@ -968,6 +970,7 @@ TRANSLATIONS = {
     "Drawing the thumbnail": "Kapak görseli çiziliyor",
     "Getting the face model ready": "Yüz modeli hazırlanıyor",
     "Choosing the frame for the cover": "Kapak için kare seçiliyor",
+    "{name} has no picture.": "{name} dosyasında görüntü yok.",
     "(faces in the frame: {n})": "(karedeki yüz: {n})",
     "The face model could not be downloaded, so the frames were judged without faces.":
         "Yüz modeli indirilemedi; kareler yüzlere bakılmadan seçildi.",
