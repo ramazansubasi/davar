@@ -149,7 +149,7 @@ def _transcribe_range(video, start, duration, language):
     audio = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
     model = WhisperModel("small", device="cpu", compute_type="int8")
     segments, _info = model.transcribe(audio, language=language, word_timestamps=True,
-                                       vad_filter=True, beam_size=3)
+                                       vad_filter=True, beam_size=3, **transcript.GUARDS)
     words = []
     for segment in segments:
         for w in segment.words:
@@ -161,7 +161,7 @@ def _transcribe_range(video, start, duration, language):
                 words[-1] = (words[-1][0] + piece, words[-1][1], w.end)
             else:
                 words.append((piece, w.start, w.end))
-    return words
+    return transcript.find_loops(words, language)[0]
 
 
 # An AI picks a clip's range from transcript lines of about 20 seconds, so it seldom starts

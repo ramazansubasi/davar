@@ -100,6 +100,10 @@ TRANSLATIONS = {
         "Not      : otomatik yazıldı; özel adları ve sayıları yayınlamadan önce denetle",
     "Dictionary: {n} words corrected from your personal dictionary":
         "Sözlük   : {n} kelime kişisel sözlüğe göre düzeltildi",
+    "Check    : {n} places where the speech model may have written the same words "
+    "over and over:":
+        "Kontrol  : konuşma modelinin aynı sözleri art arda yazmış olabileceği {n} yer:",
+    "only the first kept": "yalnızca ilki bırakıldı",
 
     # --- audio ----------------------------------------------------------------
     "matching audio needs at least one second of recording.":
@@ -310,16 +314,19 @@ TRANSLATIONS = {
     "Dictionary: teach a word that is always misspelt once, then it fixes itself":
         "Sözlük: hep yanlış yazılan kelimeler bir kez öğretilir, sonra kendiliğinden düzelir",
     "Transcription": "Yazıya dökme",
-    "Runs on your computer; nothing is sent to the internet. It can take about half "
-    "the length of the video; the model is downloaded on first use.":
-        "Bilgisayarında çalışır, internete bir şey gönderilmez. Videonun süresinin "
-        "yarısı kadar zaman alabilir; ilk kullanımda model indirilir.",
+    "Runs on your computer; nothing is sent to the internet. With small it takes about a "
+    "third of the length of the video, with large-v3-turbo about as long as the video; "
+    "the model is downloaded on first use.":
+        "Bilgisayarında çalışır, internete bir şey gönderilmez. small ile videonun süresinin "
+        "üçte biri, large-v3-turbo ile yaklaşık videonun süresi kadar zaman alır; ilk kullanımda "
+        "model indirilir.",
     "Speech language": "Konuşma dili",
     "language code of the speech: tr, en, de …": "konuşmanın dil kodu: tr, en, de …",
     "Accuracy": "Doğruluk",
-    "base is fast but error-prone · small is balanced · medium is the "
-    "most accurate and very slow":
-        "base hızlı ama hatalı · small dengeli · medium en doğru, çok yavaş",
+    "small is quick · large-v3-turbo gets names and suffixes right far "
+    "more often, about 2.5 times slower (1.6 GB download)":
+        "small hızlı · large-v3-turbo isimleri ve ekleri çok daha sık doğru yazar, "
+        "yaklaşık 2,5 kat yavaş (1,6 GB indirilir)",
     "Transcribe again even if a transcript is saved": "Kayıtlı analiz olsa da baştan yazıya dök",
     "Extra files": "Ek dosyalar",
     "Made from the transcript; nothing is transcribed again.":

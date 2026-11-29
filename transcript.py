@@ -21,6 +21,19 @@ from roughcut import FILLER_HINTS, is_filler_sound, plain
 
 VERSION = 2
 
+# The speech models offered. small is quick; large-v3-turbo is much more accurate with names and
+# Turkish suffixes and still practical on a processor: on a 4-core one a 5-minute piece took 113 s
+# with small and 295 s with it. medium was as slow as large-v3 and once skipped 45 seconds.
+MODELS = ("small", "large-v3-turbo")
+
+# Every Whisper model now and then writes something nobody said: a phrase over and over, or words
+# in a long silence. The model is asked not to lean on what it wrote just before (so a mistake
+# cannot feed itself into a loop) and to drop what it hears in a silence of two seconds or more.
+GUARDS = {"condition_on_previous_text": False, "hallucination_silence_threshold": 2.0}
+
+LOOP_LISTED = 4  # a word or a few said this many times in a row are listed to be checked
+LOOP_CUT = 8  # this many times nobody says them: a loop of the model, only the first is kept
+
 
 def transcript_path(video, folder=None):
     video = Path(video)
@@ -157,6 +170,39 @@ def write_text(record, path):
     return len(rows)
 
 
+def find_loops(words, language="tr"):
+    """Find a word or up to four words written many times in a row: ["ben", 12.0, 12.2] x 300.
+
+    Returns the words with each long loop (LOOP_CUT times or more) cut to its first time, and the
+    loops of LOOP_LISTED times or more as (start, end, text, times, cut). Hesitation sounds
+    ("ııı ııı ııı") are left alone.
+    """
+    keys = [plain(w[0]) for w in words]
+    kept, loops, i = [], [], 0
+    while i < len(words):
+        best = None
+        for n in range(1, 5):
+            phrase = keys[i:i + n]
+            if len(phrase) < n or not all(phrase) or all(is_filler_sound(k, language) for k in phrase):
+                continue
+            times = 1
+            while keys[i + times * n:i + (times + 1) * n] == phrase:
+                times += 1
+            if times >= LOOP_LISTED and (best is None or times * n > best[0] * best[1]):
+                best = (n, times)
+        if best is None:
+            kept.append(words[i])
+            i += 1
+            continue
+        n, times = best
+        end = i + n * times
+        cut = times >= LOOP_CUT
+        loops.append((words[i][1], words[end - 1][2], " ".join(w[0] for w in words[i:i + n]), times, cut))
+        kept.extend(words[i:i + n] if cut else words[i:end])
+        i = end
+    return kept, loops
+
+
 def model_on_disk(model):
     """Whether the speech model `model` (a size such as "small", or a folder holding one) is
     already on this computer, so that loading it downloads nothing. Asks nothing of the internet."""
@@ -198,7 +244,8 @@ def transcribe(video, folder=None, srt=False, text=False, language="tr", model="
         # Whisper usually skips hesitations; the hint makes it write "uh / um" down too,
         # so hesitations found in the audio can be checked against the transcript
         segments, _info = whisper.transcribe(audio, language=language, vad_filter=True, beam_size=3,
-                                             word_timestamps=True, hotwords=FILLER_HINTS.get(language))
+                                             word_timestamps=True, hotwords=FILLER_HINTS.get(language),
+                                             **GUARDS)
         words = []
         for segment in segments:  # progress moves as segments arrive
             for w in segment.words or []:
@@ -215,8 +262,9 @@ def transcribe(video, folder=None, srt=False, text=False, language="tr", model="
                                                             total=format_time(duration)))
         if not words:
             raise DavarError(_("no speech was found."))
+        words, loops = find_loops(words, language)
         record = {"version": VERSION, "video": _identity(video), "language": language, "model": model,
-                  "duration": round(duration, 2), "words": words}
+                  "duration": round(duration, 2), "words": words, "loops": [list(x) for x in loops]}
         transcript_path(video, folder).write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
         record = load(video, folder)  # with the personal dictionary applied
 
@@ -241,6 +289,13 @@ def report(r):
             model=record["model"]) + ("  — " + _("saved transcript reused") if r["reused"] else ""),
         _("Note     : written automatically; check names and numbers before publishing"),
     ]
+    loops = record.get("loops") or []
+    if loops:
+        out.append(_("Check    : {n} places where the speech model may have written the same words "
+                     "over and over:").format(n=len(loops)))
+        for start, _end, text, times, cut in loops[:10]:
+            out.append("           {time}  «{text}» × {times}".format(time=format_time(start), text=text, times=times)
+                       + ("  — " + _("only the first kept") if cut else ""))
     if record.get("corrections"):
         out.append(_("Dictionary: {n} words corrected from your personal dictionary").format(
             n=record["corrections"]))
@@ -257,7 +312,8 @@ def main():
     p.add_argument("--srt", action="store_true", help="also write YouTube subtitles (.srt)")
     p.add_argument("--text", action="store_true", help="also write a time-stamped text file (.txt)")
     p.add_argument("--language", default="tr", help="spoken language code (default tr)")
-    p.add_argument("--model", default="small", help="Whisper model: base, small, medium (default small)")
+    p.add_argument("--model", default="small", help="Whisper model: small (quick) or large-v3-turbo (more accurate, about 2.5 times "
+                   "slower); any other size of faster-whisper also works (default small)")
     p.add_argument("--force", action="store_true", help="transcribe again even if a transcript is saved")
     a = p.parse_args()
     try:

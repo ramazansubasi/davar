@@ -141,7 +141,7 @@ The audio is copied untouched; the result is written as `<video>_picture.mp4`. A
 
 Transcribes the speech word by word with timing and saves it next to the video as `<video>.davar.json`. The other workflows read that file; the same video is never transcribed twice. It can also write subtitles you can upload to YouTube Studio (`.srt`) and a time-stamped text file (`_transcript.txt`).
 
-Transcription runs on your computer with the Whisper model; nothing is sent to the internet (the model is downloaded once on first use). It gets names and numbers wrong; check before publishing.
+Transcription runs on your computer with the Whisper model; nothing is sent to the internet (the model is downloaded once on first use). **Accuracy** offers two: `small` is quick (about a third of the length of the video on a 4-core processor); `large-v3-turbo` (1.6 GB) gets names and Turkish suffixes right far more often and takes about as long as the video. Both still get names and numbers wrong; check before publishing. Every Whisper model now and then writes something nobody said, such as one word hundreds of times; Davar keeps only the first of such a loop and lists where it happened.
 
 ### Editing the text and the personal dictionary
 

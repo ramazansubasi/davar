@@ -457,8 +457,9 @@ class TranscribePage(Page):
                   style="CardMuted.TLabel").pack(side="left", padx=(12, 0))
 
         g = self.card(parent, None, _("Transcription"),
-                      _("Runs on your computer; nothing is sent to the internet. It can take about half "
-                        "the length of the video; the model is downloaded on first use."))
+                      _("Runs on your computer; nothing is sent to the internet. With small it takes about a "
+                        "third of the length of the video, with large-v3-turbo about as long as the video; "
+                        "the model is downloaded on first use."))
         ttk.Label(g, text=_("Speech language"), style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=(10, 0))
         box = ttk.Frame(g, style="Card.TFrame")
         box.grid(row=0, column=1, sticky="w", padx=(14, 0), pady=(10, 0))
@@ -468,10 +469,10 @@ class TranscribePage(Page):
         ttk.Label(g, text=_("Accuracy"), style="Card.TLabel").grid(row=1, column=0, sticky="w", pady=(10, 0))
         box = ttk.Frame(g, style="Card.TFrame")
         box.grid(row=1, column=1, sticky="w", padx=(14, 0), pady=(10, 0))
-        ttk.Combobox(box, textvariable=self.model, values=["base", "small", "medium"],
-                     width=9, state="readonly").pack(side="left")
-        ttk.Label(box, text="  " + _("base is fast but error-prone · small is balanced · medium is the "
-                                     "most accurate and very slow"),
+        ttk.Combobox(box, textvariable=self.model, values=list(transcript.MODELS),
+                     width=14, state="readonly").pack(side="left")
+        ttk.Label(box, text="  " + _("small is quick · large-v3-turbo gets names and suffixes right far "
+                                     "more often, about 2.5 times slower (1.6 GB download)"),
                   style="CardMuted.TLabel").pack(side="left")
         ttk.Checkbutton(g, text=_("Transcribe again even if a transcript is saved"), variable=self.force,
                         style="Card.TCheckbutton").grid(row=2, column=0, columnspan=2, sticky="w", pady=(10, 0))

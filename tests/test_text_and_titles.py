@@ -114,6 +114,38 @@ class ModelOnDisk(unittest.TestCase):
             self.assertFalse(transcript.model_on_disk("huge"))
 
 
+class Loops(unittest.TestCase):
+    @staticmethod
+    def words(text, start=0.0):
+        return [[w, start + i * 0.3, start + i * 0.3 + 0.25] for i, w in enumerate(text.split())]
+
+    def test_a_long_loop_keeps_only_its_first_time(self):
+        words = self.words("iptal ettirdik. Ama " + "ben " * 300 + "dedim")
+        kept, loops = transcript.find_loops(words)
+        self.assertEqual([w[0] for w in kept], ["iptal", "ettirdik.", "Ama", "ben", "dedim"])
+        self.assertEqual(len(loops), 1)
+        self.assertEqual(loops[0][2:], ("ben", 300, True))
+
+    def test_a_repeated_phrase_with_punctuation_is_one_loop(self):
+        words = self.words("Biliyorum. " * 7 + "Dayımın oğlu. " + "bir şey " * 9)
+        kept, loops = transcript.find_loops(words)
+        self.assertEqual([(x[2], x[3], x[4]) for x in loops], [("Biliyorum.", 7, False), ("bir şey", 9, True)])
+        self.assertEqual(sum(1 for w in kept if w[0] == "Biliyorum."), 7)  # listed, not cut
+        self.assertEqual(" ".join(w[0] for w in kept[-2:]), "bir şey")
+
+    def test_speech_and_hesitations_are_left_alone(self):
+        words = self.words("ben ben ben gidiyorum ııı ııı ııı ııı ııı ııı ııı ııı tamam")
+        kept, loops = transcript.find_loops(words)
+        self.assertEqual((kept, loops), (words, []))
+
+    def test_the_report_lists_the_loops(self):
+        record = {"duration": 300, "words": [["merhaba", 0, 1]], "model": "large-v3-turbo",
+                  "loops": [[296.3, 300.0, "ben", 300, True]], "path": "x.davar.json"}
+        text = transcript.report({"record": record, "reused": False, "files": []})
+        self.assertIn("4:56.30", text)
+        self.assertIn("«ben» × 300", text)
+
+
 class LowerThird(unittest.TestCase):
     def test_colour_parsing(self):
         self.assertEqual(titles.parse_colour("#E30613"), (227, 6, 19))

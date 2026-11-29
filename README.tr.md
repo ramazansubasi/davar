@@ -135,7 +135,7 @@ Ses olduğu gibi kopyalanır; sonuç `<video>_picture.mp4` olarak yazılır. Ori
 
 Konuşmayı kelime kelime zamanlarıyla yazıya döker ve videonun yanına `<video>.davar.json` olarak kaydeder. Diğer iş akışları bu kaydı okur; aynı video yeniden yazıya dökülmez. İstenirse YouTube Studio'ya yüklenebilen altyazı (`.srt`) ve zaman damgalı metin (`_transcript.txt`) de yazar.
 
-Yazıya dökme bilgisayarında, Whisper modeliyle yapılır; internete bir şey gönderilmez (model ilk kullanımda bir kez indirilir). Özel adlarda ve sayılarda hata yapar; yayınlamadan önce denetle.
+Yazıya dökme bilgisayarında, Whisper modeliyle yapılır; internete bir şey gönderilmez (model ilk kullanımda bir kez indirilir). **Doğruluk** iki seçenek sunar: `small` hızlıdır (4 çekirdekli bir işlemcide videonun süresinin yaklaşık üçte biri); `large-v3-turbo` (1,6 GB) özel adları ve Türkçe ekleri çok daha sık doğru yazar, yaklaşık videonun süresi kadar sürer. İkisi de özel adlarda ve sayılarda hata yapar; yayınlamadan önce denetle. Her Whisper modeli zaman zaman söylenmemiş bir şey yazar, örneğin bir kelimeyi yüzlerce kez; Davar böyle bir döngünün yalnızca ilkini bırakır ve nerede olduğunu listeler.
 
 ### Metni düzeltme ve kişisel sözlük
 
