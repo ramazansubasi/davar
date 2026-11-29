@@ -278,7 +278,7 @@ Each picture is shown for five seconds (three to twelve), slowly growing to 106%
 
 ## 09 Social Clips
 
-Cuts the time range you give from a landscape video into a 1080x1920 vertical video: the speaker's frame over a blurred background, a short kicker and up to two headline lines on top. Optionally it adds subtitles and a 2.5 second intro cover: the clip's best frame (sharp, the speaker's eyes open, chosen as Publish chooses its frames), cut vertically around whoever speaks the most in it, darkened towards the bottom into the channel's colour, with the kicker and the headline low on it. Loudness is brought to the social media level (-14 LUFS).
+Cuts the time range you give from a landscape video into a 1080x1920 vertical video: the speaker's frame over a blurred background, a short kicker and up to two headline lines on top. When Multicam Edit has placed other cameras on the Rough Cut timeline, the vertical frame is taken from them while they are shown, cut around their largest face, so the close-ups stay sharp. Optionally it adds subtitles and a 2.5 second intro cover: the clip's best frame (sharp, the speaker's eyes open, chosen as Publish chooses its frames), cut vertically around whoever speaks the most in it, darkened towards the bottom into the channel's colour, with the kicker and the headline low on it. Loudness is brought to the social media level (-14 LUFS).
 
 Subtitles use the transcript when there is one; otherwise the chosen range is transcribed on the spot. They are burned in and cannot be corrected afterwards, so fix the transcript first.
 

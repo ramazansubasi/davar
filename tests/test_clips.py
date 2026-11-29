@@ -156,5 +156,17 @@ class Cover(unittest.TestCase):
             self.assertLess(sum(bottom), 200, "the bottom is the dark shade of the colour")
 
 
+class OtherCameras(unittest.TestCase):
+    def test_the_camera_stretches_follow_the_clip_and_its_cuts(self):
+        info = {"width": 1280, "height": 720, "fps": 50, "timecode": 0, "frames": 5000}
+        cameras = [{"path": "close.mp4", "at": 300, "frames": 100, "source": 12.0, "camera": info},  # 10-13.3 s
+                   {"path": "close.mp4", "at": 600, "frames": 150, "source": 22.0, "camera": info},  # 20-25 s
+                   {"path": "far.mp4", "at": 3000, "frames": 90, "source": 1.0, "camera": info}]    # outside
+        pieces = clips.kept_in_range([(0, 450), (540, 1500)], 30.0, 9.0, 30.0)  # 15-18 s cut away
+        found = clips.camera_stretches(cameras, 9.0, 30.0, pieces, 30.0)
+        self.assertEqual([(round(a, 2), round(b, 2), p.name, round(s, 2)) for a, b, p, s in found],
+                         [(1.0, 4.33, "close.mp4", 12.0), (8.0, 13.0, "close.mp4", 22.0)])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -256,7 +256,7 @@ def clip_name(n, headline):
 
 
 def make_clips(video, candidates, folder=None, kicker="", horizontal=0.5, subtitles=False, cover=False,
-               language="tr", words=None, parts=None, follow=False, colour=ACCENT, progress=None):
+               language="tr", words=None, parts=None, follow=False, colour=ACCENT, cameras=None, progress=None):
     """Make each of `candidates` (dicts with start, end, lines and headline, as
     content.clip_candidates gives them) with make_clip, one after the other, into
     `folder` (next to the video by default) as "Clip 1 - <headline>.mp4" and so on.
@@ -279,7 +279,7 @@ def make_clips(video, candidates, folder=None, kicker="", horizontal=0.5, subtit
         result = make_clip(video, clip["start"], clip["end"], output=target / clip_name(clip.get("n", n), clip["headline"]),
                            kicker=kicker, headline=clip.get("lines") or [clip["headline"]], horizontal=horizontal,
                            subtitles=subtitles, cover=cover, language=language, words=words, parts=parts,
-                           follow=follow, turns=turns, colour=colour, progress=step)
+                           follow=follow, turns=turns, colour=colour, cameras=cameras, progress=step)
         made.append({**result, "n": clip.get("n", n), "headline": clip["headline"]})
     return made
 
@@ -389,6 +389,40 @@ def clip_moment(moment, start, pieces, fps):
     return before / fps
 
 
+def camera_stretches(cameras, start, end, pieces, fps):
+    """The stretches of the clip shown by another camera of Multicam Edit: (clip start, clip end,
+    camera file, the second of that file shown at the clip start). `cameras` are the timeline's
+    overlays of the other cameras (see roughcut.is_camera); each lies within one kept part."""
+    found = []
+    for camera in cameras or ():
+        shown_from, shown_to = camera["at"] / fps, (camera["at"] + camera["frames"]) / fps
+        s, e = max(shown_from, start), min(shown_to, end)
+        if e - s < 0.5:
+            continue
+        a, b = clip_moment(s, start, pieces, fps), clip_moment(e, start, pieces, fps)
+        if b - a < 0.5:
+            continue
+        found.append((a, a + min(b - a, e - s), Path(camera["path"]), camera["source"] + s - shown_from))
+    return sorted(found)
+
+
+def camera_crop(path, second, width, height):
+    """The 3:4 piece of a camera's picture to show in the vertical frame, around the largest face
+    of the frame at `second` (or in the middle): (crop width, crop height, x)."""
+    import publish
+    crop_w = min(width, int(height * 3 / 4)) // 2 * 2
+    crop_h = min(height, int(crop_w * 4 / 3)) // 2 * 2
+    middle = 0.5
+    try:
+        faces = publish.faces_in(publish.grab(path, second))
+    except DavarError:
+        faces = []
+    if faces:
+        x, _y, w, _h = max(faces, key=lambda f: f[2] * f[3])
+        middle = x + w / 2
+    return crop_w, crop_h, min(max(int(middle * width - crop_w / 2), 0), width - crop_w) // 2 * 2
+
+
 def follow_shots(turns, places, start, end, pieces=None, fps=30.0):
     """The shots of a clip that follows whoever speaks: [(from second of the clip, speaker), ...].
     The frame cuts to the new speaker a moment before each turn; a short shot at either end of the
@@ -422,7 +456,7 @@ def crop_x_expression(shots, xs):
 
 def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal=0.5,
               subtitles=False, cover=False, language="tr", words=None, parts=None, follow=False,
-              turns=None, colour=ACCENT, progress=None):
+              turns=None, colour=ACCENT, cameras=None, progress=None):
     """Cut the range as a vertical video; returns information about the output file.
 
     `horizontal`: where the speaker's frame is taken from, 0 (left) to 1 (right).
@@ -433,6 +467,8 @@ def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal
     `follow`: the frame follows whichever of two people speaks (see find_places); `horizontal`
     is used when the picture does not tell where they sit. `turns` are who speaks when, as
     speakers.who_speaks gives them; without them they are found from `words`.
+    `cameras`: the other cameras Multicam Edit placed on the Rough Cut timeline; where one of them
+    is shown, the vertical frame is taken from it (around its largest face) instead.
     The start and the end move to the nearest pause (see roughcut.snap_to_pause).
     """
     def step(percent, text):
@@ -513,14 +549,27 @@ def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal
                           f"[as{i}]atrim=start={a / fps:.6f}:end={b / fps:.6f},asetpts=PTS-STARTPTS{fade}[ap{i}];")
             chain += "".join(f"[vp{i}][ap{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[cv][ca];"
             picture, sound = "[cv]", "[ca]"
+        stretches = camera_stretches(cameras, start, end, pieces, fps) if cameras else []
         chain += (
             f"{picture}split[a][b];"
             f"[a]scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,crop={WIDTH}:{HEIGHT},"
             "boxblur=24:4,eq=brightness=-0.22[bg];"
-            f"[b]crop={crop_w}:{crop_h}:{crop_x}:{crop_y},scale={WIDTH}:{FRAME_HEIGHT}[fg];"
-            f"[bg][fg]overlay=0:{FRAME_Y}"
+            f"[b]crop={crop_w}:{crop_h}:{crop_x}:{crop_y},scale={WIDTH}:{FRAME_HEIGHT}[fg0];"
         )
-        index = 1
+        for k, (a, b, path, second) in enumerate(stretches):  # the other cameras over the frame, in their turn
+            if k == 0:
+                step(5, _("Taking the other cameras' pictures"))
+            camera = video_info(path) if path.is_file() else None
+            if camera is None:
+                chain += f"[fg{k}]null[fg{k + 1}];"
+                continue
+            cw, ch, cx = camera_crop(path, second + (b - a) / 2, camera["width"], camera["height"])
+            inputs += ["-ss", f"{second:.3f}", "-t", f"{b - a + 0.2:.3f}", "-i", str(path.resolve())]
+            chain += (f"[{k + 1}:v]crop={cw}:{ch}:{cx}:{(camera['height'] - ch) // 2},scale={WIDTH}:{FRAME_HEIGHT},"
+                      f"setpts=PTS-STARTPTS+{a:.3f}/TB[cam{k}];"
+                      f"[fg{k}][cam{k}]overlay=0:0:enable='between(t,{a:.3f},{b:.3f})':eof_action=pass[fg{k + 1}];")
+        chain += f"[bg][fg{len(stretches)}]overlay=0:{FRAME_Y}"
+        index = 1 + len(stretches)
         if headline or kicker:
             _text_layer(temp / "text.png", kicker, headline, colour)
             inputs += ["-i", "text.png"]
@@ -596,7 +645,7 @@ def make_clip(video, start, end, output=None, kicker="", headline=(), horizontal
     step(100, _("Finished"))
     return {"output": output, "duration": total, "start": start, "end": end, "moved": moved,
             "subtitle_lines": subtitle_lines, "subtitles": subtitles, "cover": cover,
-            "follow": follow, "shots": len(shots), "places": places,
+            "follow": follow, "shots": len(shots), "places": places, "camera_shots": len(stretches),
             "cuts": len(pieces) - 1 + (pieces[0][0] > 0) + (pieces[-1][1] < round(span * fps)) if pieces else 0,
             "shorter": span - duration}
 
@@ -611,6 +660,8 @@ def report(r):
     if r.get("follow"):
         lines.append(_("Framing  : follows whoever speaks, {n} shots").format(n=r["shots"]) if r.get("shots")
                      else _("Framing  : the picture did not tell where the speakers sit; the fixed framing was used"))
+    if r.get("camera_shots"):
+        lines.append(_("Cameras  : {n} stretches taken from the other cameras").format(n=r["camera_shots"]))
     if r.get("cuts"):
         lines.append(_("Cuts     : the Rough Cut's {n} cuts applied, {seconds:.1f} s shorter").format(
             n=r["cuts"], seconds=r["shorter"]))

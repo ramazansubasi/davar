@@ -980,6 +980,8 @@ TRANSLATIONS = {
     "Drawing the thumbnail": "Kapak görseli çiziliyor",
     "Getting the face model ready": "Yüz modeli hazırlanıyor",
     "Choosing the frame for the cover": "Kapak için kare seçiliyor",
+    "Taking the other cameras' pictures": "Öteki kameraların görüntüleri alınıyor",
+    "Cameras  : {n} stretches taken from the other cameras": "Kameralar: {n} bölüm öteki kameralardan alındı",
     "{name} has no picture.": "{name} dosyasında görüntü yok.",
     "(faces in the frame: {n})": "(karedeki yüz: {n})",
     "The face model could not be downloaded, so the frames were judged without faces.":

@@ -1661,7 +1661,8 @@ class SocialClipsPage(Page):
                 horizontal=float(self.horizontal.get()) / 100, subtitles=self.subtitles.get(),
                 cover=self.cover.get(), words=saved.get("words"), follow=self.follow.get(),
                 language=saved.get("language", i18n.load_settings().get("speech_language", "tr")),
-                parts=self._cut_parts(video) if self.use_cut.get() else None)
+                parts=self._cut_parts(video) if self.use_cut.get() else None,
+                cameras=self._cut_cameras(video) if self.use_cut.get() else None)
         return dict(
             video=video, output=self.app.output_folder() / (video.stem + "_vertical.mp4"),
             start=self.start.get(), end=self.end.get(), kicker=self.kicker.get(),
@@ -1670,6 +1671,7 @@ class SocialClipsPage(Page):
             follow=self.follow.get(), colour=self._colour(),
             language=saved.get("language", i18n.load_settings().get("speech_language", "tr")),
             parts=self._cut_parts(video) if self.use_cut.get() else None,
+            cameras=self._cut_cameras(video) if self.use_cut.get() else None,
         )
 
     def _cut_parts(self, video):
@@ -1677,6 +1679,12 @@ class SocialClipsPage(Page):
         known = roughcut.read_timeline(self.app.output_folder() / (video.stem + "_cut.fcpxml"), video,
                                        video_info(video))
         return known["parts"] if known else None
+
+    def _cut_cameras(self, video):
+        """The other cameras Multicam Edit placed on the video's Rough Cut timeline."""
+        known = roughcut.read_timeline(self.app.output_folder() / (video.stem + "_cut.fcpxml"), video,
+                                       video_info(video))
+        return [o for o in known["overlays"] if roughcut.is_camera(o)] if known else None
 
     def run(self, settings, progress):
         if "candidates" in settings:
