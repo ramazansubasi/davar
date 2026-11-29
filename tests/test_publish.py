@@ -69,6 +69,46 @@ class Drawing(unittest.TestCase):
         self.assertEqual(publish.calm_side(Image.fromarray(busy)), "left")
 
 
+class Faces(unittest.TestCase):
+    FACE = {"box": (10.0, 10.0, 40.0, 40.0), "score": 0.9, "eyes": ((20.0, 25.0), (40.0, 25.0))}
+
+    def test_an_open_eye_is_livelier_than_a_closed_one(self):
+        rng = np.random.default_rng(4)
+        face = np.full((60, 60), 150.0)
+        face[10:50, 10:50] += rng.normal(0, 12, (40, 40))
+        closed = face.copy()
+        opened = face.copy()
+        for ex in (20, 40):
+            opened[22:29, ex - 3:ex + 4] = 20  # a dark iris
+            closed[21:30, ex - 4:ex + 5] = 150  # smooth skin
+        self.assertGreater(publish.eyes_open(opened, self.FACE), 0.9)
+        self.assertLess(publish.eyes_open(closed, self.FACE), 0.5)
+
+    def test_a_frame_missing_a_face_scores_less(self):
+        rng = np.random.default_rng(5)
+        still = rng.integers(0, 255, (60, 80, 3)).astype(np.uint8)
+        frames = np.stack([still, still, still])
+        both = [dict(self.FACE), dict(self.FACE, box=(45.0, 10.0, 30.0, 40.0))]
+        scores = publish.judge(frames, [both, both[:1], both])
+        self.assertLess(scores[1], scores[0])
+
+    def test_the_text_goes_where_it_hides_no_face(self):
+        from PIL import Image
+        frame = Image.new("RGB", (1920, 1080), (90, 90, 90))
+        low_right = [(0.7, 0.62, 0.15, 0.3)]  # a face low on the right, where the text would stand
+        _image, side = publish.draw(frame, "BİR SORU MU?", (227, 6, 19), faces=low_right)
+        self.assertEqual(side, "left")
+        _image, side = publish.draw(frame, "BİR SORU MU?", (227, 6, 19), faces=[(0.1, 0.62, 0.15, 0.3)])
+        self.assertEqual(side, "right")
+
+    def test_faces_follow_the_crop_of_the_thumbnail(self):
+        # a 2336x1080 frame loses (2336*720/1080 - 1280)/2 = 138.7 px on each side once fitted to 1280x720
+        (x, y, w, h), = publish.covered_faces([(0.5, 0.5, 0.1, 0.1)], 2336, 1080)
+        self.assertAlmostEqual(x, 0.5, places=6)
+        self.assertAlmostEqual(w, 0.1 * 2336 * 720 / 1080 / 1280, places=6)
+        self.assertAlmostEqual((y, h), (0.5, 0.1))
+
+
 class Sheet(unittest.TestCase):
     def test_the_checks(self):
         self.assertEqual(publish.check("Title", "Text", ["a", "b c"], [(0, "x"), (60, "y"), (120, "z")],

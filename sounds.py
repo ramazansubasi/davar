@@ -13,15 +13,13 @@ YAMNet (Apache 2.0) is downloaded once, on first use, and checked against its fi
 It runs with onnxruntime, which comes with faster-whisper.
 """
 
-import hashlib
 import json
 import math
-import urllib.request
 from pathlib import Path
 
 import numpy as np
 
-from common import SAMPLE_RATE, WINDOW, DavarError
+from common import SAMPLE_RATE, WINDOW, DavarError, fetch
 from i18n import _
 
 MODEL_URL = ("https://huggingface.co/audiomagic/yamnet-onnx/resolve/"
@@ -44,40 +42,14 @@ def model_path():
     return Path.home() / ".davar" / "models" / "yamnet.onnx"
 
 
-def _fingerprint(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def ensure_model(progress=None):
     """The path of the sound model, downloaded first if it is not there yet."""
-    path = model_path()
-    if path.is_file() and path.stat().st_size == MODEL_SIZE:
-        return path
-    path.parent.mkdir(parents=True, exist_ok=True)
-    draft = path.with_name(path.name + ".part")
     try:
-        with urllib.request.urlopen(MODEL_URL, timeout=60) as response, open(draft, "wb") as out:
-            done = 0
-            while True:
-                block = response.read(1 << 16)
-                if not block:
-                    break
-                out.write(block)
-                done += len(block)
-                if progress:
-                    progress(min(done / MODEL_SIZE, 1.0))
+        return fetch(MODEL_URL, model_path(), MODEL_SIZE, MODEL_SHA256, progress)
     except OSError as e:
-        draft.unlink(missing_ok=True)
         raise DavarError(_("the sound model could not be downloaded: {message}").format(message=e))
-    if draft.stat().st_size != MODEL_SIZE or _fingerprint(draft) != MODEL_SHA256:
-        draft.unlink(missing_ok=True)
+    except ValueError:
         raise DavarError(_("the downloaded sound model is not the expected file, so it was not used."))
-    draft.replace(path)
-    return path
 
 
 def classifier():

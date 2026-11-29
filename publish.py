@@ -3,8 +3,11 @@
 Content Analysis has written the title suggestions, the description, the chapters, the tags
 and three short texts for the thumbnail (<video>_content.json). Publish looks for good frames
 around the moments the AI chose for the thumbnail and the starts of the chapters and clips:
-sharp, still frames, not caught in the middle of a movement or a cut. It draws the thumbnail on
-the chosen one, with the text low in the picture, below the faces, and on its calmer side (<video>_thumbnail.jpg,
+sharp, still frames, not caught in the middle of a movement or a cut, where every face is seen,
+sharp and with its eyes open. Faces are found with YuNet (OpenCV Zoo, MIT licence), a model of
+230 KB downloaded once, on first use, and checked against its fingerprint; without it the frames
+are judged without faces. It draws the thumbnail on the chosen one, with the text low in the
+picture, on the side where it hides no face (<video>_thumbnail.jpg,
 1280x720 and under 2 MB, as YouTube asks), and writes what is pasted into YouTube Studio into
 one sheet (<video>_publish.txt), checked against YouTube's limits.
 
@@ -24,8 +27,14 @@ import numpy as np
 
 import content
 import topics
-from common import DavarError, format_time, parse_time, run, video_info
+from common import DavarError, fetch, format_time, parse_time, run, video_info
 from i18n import _
+
+FACE_URL = ("https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/"
+            "models/face_detection_yunet/face_detection_yunet_2023mar.onnx")
+FACE_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
+FACE_SIZE = 232589
+SURE_FACE = 0.6  # how sure the model must be that it sees a face
 
 WIDTH, HEIGHT = 1280, 720  # YouTube's thumbnail size
 MOST_BYTES = 2_000_000  # YouTube takes a thumbnail of at most 2 MB
@@ -98,6 +107,57 @@ def moments(saved, video, folder=None, info=None):
     return kept
 
 
+def face_model_path():
+    return Path.home() / ".davar" / "models" / "face_detection_yunet_2023mar.onnx"
+
+
+_detectors = {}
+
+
+def face_finder(progress=None):
+    """The face model, downloaded first if need be; None when it cannot be had (no OpenCV, no
+    connection): the frames are then judged without faces."""
+    if "found" in _detectors:
+        return _detectors["found"]
+    try:
+        import cv2
+        path = fetch(FACE_URL, face_model_path(), FACE_SIZE, FACE_SHA256, progress)
+        _detectors["found"] = cv2.FaceDetectorYN.create(str(path), "", (320, 320), SURE_FACE, 0.3, 50)
+    except (ImportError, OSError, ValueError, AttributeError):
+        _detectors["found"] = None
+    return _detectors["found"]
+
+
+def find_faces(finder, picture):
+    """The faces in a picture (array h x w x 3, RGB): dicts with "box" (x, y, w, h in pixels),
+    "score" and "eyes" (two points)."""
+    if finder is None:
+        return []
+    height, width = picture.shape[:2]
+    finder.setInputSize((width, height))
+    _found, faces = finder.detect(np.ascontiguousarray(picture[:, :, ::-1]))
+    if faces is None:
+        return []
+    return [{"box": tuple(float(v) for v in face[:4]), "score": float(face[14]),
+             "eyes": ((float(face[4]), float(face[5])), (float(face[6]), float(face[7])))} for face in faces]
+
+
+def eyes_open(gray, face):
+    """How open the eyes of a face look, 0 to 1: an open eye's dark iris and white make the small
+    patch around it far livelier than the closed lid's skin."""
+    x, y, w, h = face["box"]
+    whole = gray[max(int(y), 0):int(y + h), max(int(x), 0):int(x + w)]
+    if whole.size < 16:
+        return 1.0
+    radius = max(int(w * 0.1), 2)
+    lively = []
+    for ex, ey in face["eyes"]:
+        patch = gray[max(int(ey) - radius, 0):int(ey) + radius + 1, max(int(ex) - radius, 0):int(ex) + radius + 1]
+        if patch.size:
+            lively.append(float(patch.std()) / (float(whole.std()) + 1e-6))
+    return min(np.mean(lively) / 0.6, 1.0) if lively else 1.0
+
+
 def sharpness(gray):
     """How sharp a picture is: the spread of its Laplacian (a blurred frame has little)."""
     g = gray.astype(np.float32)
@@ -105,11 +165,14 @@ def sharpness(gray):
     return float(edges.var())
 
 
-def judge(frames):
+def judge(frames, faces=None):
     """A score for each frame of a short run of frames (array of shape (n, h, w, 3)): sharp and
-    still is good; a frame next to a cut or a flash scores nothing."""
+    still is good; a frame next to a cut or a flash scores nothing. With `faces` (the faces found
+    in each frame), a frame where every face of the run is seen, sharp and with its eyes open is
+    better, and the sharpness is that of the faces."""
     gray = frames.astype(np.float32).mean(axis=3)
     change = np.abs(np.diff(gray, axis=0)).mean(axis=(1, 2)) if len(gray) > 1 else np.zeros(0)
+    most = max((len(found) for found in faces), default=0) if faces else 0
     scores = []
     for i in range(len(gray)):
         around = [change[j] for j in (i - 1, i) if 0 <= j < len(change)]
@@ -118,13 +181,24 @@ def judge(frames):
             scores.append(0.0)
             continue
         light = float(gray[i].mean())
-        score = np.sqrt(sharpness(gray[i])) / (1 + motion / 2)
-        scores.append(score * (0.5 if light < 40 or light > 220 else 1.0))
+        seen = faces[i] if faces else []
+        if seen:
+            crops = [gray[i][max(int(y), 0):int(y + h), max(int(x), 0):int(x + w)] for x, y, w, h in
+                     (face["box"] for face in seen)]
+            sharp = float(np.mean([sharpness(crop) for crop in crops if crop.shape[0] > 2 and crop.shape[1] > 2] or [0]))
+        else:
+            sharp = sharpness(gray[i])
+        score = np.sqrt(sharp) / (1 + motion / 2) * (0.5 if light < 40 or light > 220 else 1.0)
+        if most:  # every face of the run, sure and with open eyes
+            quality = len(seen) / most * float(np.mean([f["score"] * eyes_open(gray[i], f) for f in seen])) if seen else 0
+            score *= 0.3 + 0.7 * quality
+        scores.append(score)
     return scores
 
 
-def look(video, moment, info):
-    """The best frame around a moment: dict with "time", "score" and "picture" (a small image)."""
+def look(video, moment, info, finder=None):
+    """The best frame around a moment: dict with "time", "score", "picture" (a small image) and
+    "faces" (the faces in it, as shares of its width and height: x, y, w, h)."""
     from PIL import Image
     height = max(round(info["height"] * LOOK_WIDTH / info["width"] / 2) * 2, 2)
     start = max(moment - AROUND, 0)
@@ -134,9 +208,13 @@ def look(video, moment, info):
     frames = np.frombuffer(raw, np.uint8)[:len(raw) // size * size].reshape(-1, height, LOOK_WIDTH, 3)
     if not len(frames):
         return None
-    scores = judge(frames)
+    faces = [find_faces(finder, frame) for frame in frames] if finder is not None else None
+    scores = judge(frames, faces)
     best = int(np.argmax(scores))
-    return {"time": start + best / LOOK_RATE, "score": scores[best], "picture": Image.fromarray(frames[best])}
+    shares = [(x / LOOK_WIDTH, y / height, w / LOOK_WIDTH, h / height)
+              for x, y, w, h in (face["box"] for face in (faces[best] if faces else []))]
+    return {"time": start + best / LOOK_RATE, "score": scores[best], "picture": Image.fromarray(frames[best]),
+            "faces": shares}
 
 
 def find_frames(video, folder=None, saved=None, progress=None):
@@ -146,11 +224,14 @@ def find_frames(video, folder=None, saved=None, progress=None):
     saved = saved if saved is not None else load(video, folder)
     looked = []
     places = moments(saved, video, folder, info)
+    if progress:
+        progress(2, _("Getting the face model ready"))
+    finder = face_finder()
     for n, moment in enumerate(places):
         if progress:
             progress(5 + 75 * n // len(places), _("Looking for good frames ({n} of {total})").format(
                 n=n + 1, total=len(places)))
-        found = look(video, moment, info)
+        found = look(video, moment, info, finder)
         if found and found["score"] > 0:
             looked.append(found)
     chosen = []
@@ -206,13 +287,47 @@ def split_lines(words, count, width_of):
     return best[1]
 
 
-def draw(frame, text, colour=(227, 6, 19), logo=None, side=None):
+def text_lines(canvas, words, box_w, box_h):
+    """The words in capitals in up to three lines, as large as they fit in box_w x box_h:
+    (font, size, lines)."""
+    for size in range(150, 70, -4):
+        font = topics._font("ExtraBold", size)
+        for count in range(1, min(3, len(words)) + 1):
+            tried = split_lines(words, count, lambda line: canvas.textlength(line, font=font))
+            if max(canvas.textlength(line, font=font) for line in tried) <= box_w and count * size * 1.18 <= box_h:
+                return font, size, tried
+    # even the smallest size is too large: the words are shortened to fit
+    font, last = topics._fit(canvas, " ".join(words), "ExtraBold", 72, box_w * 3, 72)
+    return font, 72, split_lines(last.split(), 3, lambda line: canvas.textlength(line, font=font))
+
+
+def hidden(box, faces):
+    """How much of the faces (shares of the picture: x, y, w, h) the box (pixels) covers, in pixels."""
+    left, top, right, bottom = box
+    total = 0.0
+    for x, y, w, h in faces:
+        fx0, fy0, fx1, fy1 = x * WIDTH, y * HEIGHT, (x + w) * WIDTH, (y + h) * HEIGHT
+        total += max(min(right, fx1) - max(left, fx0), 0) * max(min(bottom, fy1) - max(top, fy0), 0)
+    return total
+
+
+def draw(frame, text, colour=(227, 6, 19), logo=None, side=None, faces=()):
     """The thumbnail: the frame filling the picture and darkened towards its bottom, where the
-    text stands below the faces, in capitals in up to three lines with the last on a band of the
-    colour, from the calmer side; the logo in the top corner of that side. Returns (image, side)."""
+    text stands in capitals in up to three lines with the last on a band of the colour; the logo
+    in the top corner of the text's side. The text goes to the side where it hides the least of
+    the `faces` (shares of the frame: x, y, w, h), narrower if that hides less, or else to the
+    calmer side. Returns (image, side)."""
     from PIL import Image, ImageDraw
     image = cover(frame)
-    side = side or calm_side(image)
+    faces = covered_faces(faces, frame.width, frame.height)
+    margin = round(WIDTH * 0.05)
+    box_w, box_h = WIDTH - 2 * margin, round(HEIGHT * 0.46)
+    if side is None:
+        side = calm_side(image)
+        if faces:  # the widest text that hides the least, the calm side first
+            options = [(option, width) for width in (box_w, round(WIDTH * 0.62), round(WIDTH * 0.5))
+                       for option in (side, "right" if side == "left" else "left")]
+            side, box_w = min(options, key=lambda o: hidden(text_box(text, o[0], o[1]), faces))
     # the darkening: strongest at the bottom, gone above the lower half, and a little more on the text's side
     down = np.clip((np.linspace(0, 1, HEIGHT, dtype=np.float32) - 0.4) / 0.6, 0, 1) ** 1.3
     across = np.linspace(0, 1, WIDTH, dtype=np.float32)
@@ -222,24 +337,9 @@ def draw(frame, text, colour=(227, 6, 19), logo=None, side=None):
     image = Image.composite(Image.new("RGB", image.size, (0, 0, 0)), image, shade)
     canvas = ImageDraw.Draw(image)
 
-    margin = round(WIDTH * 0.05)
-    box_w, box_h = WIDTH - 2 * margin, round(HEIGHT * 0.46)
     words = topics.upper(" ".join(str(text).split())).split()
     if words:
-        for size in range(150, 70, -4):
-            font = topics._font("ExtraBold", size)
-            lines = None
-            for count in range(1, min(3, len(words)) + 1):
-                tried = split_lines(words, count, lambda line: canvas.textlength(line, font=font))
-                if (max(canvas.textlength(line, font=font) for line in tried) <= box_w
-                        and count * size * 1.18 <= box_h):
-                    lines = tried
-                    break
-            if lines:
-                break
-        else:  # even the smallest size is too large: the words are shortened to fit
-            font, last = topics._fit(canvas, " ".join(words), "ExtraBold", 72, box_w * 3, 72)
-            lines = split_lines(last.split(), 3, lambda line: canvas.textlength(line, font=font))
+        font, size, lines = text_lines(canvas, words, box_w, box_h)
         step = round(size * 1.18)
         top = HEIGHT - round(HEIGHT * 0.07) - step * len(lines)
         x, anchor = (margin, "lm") if side == "left" else (WIDTH - margin, "rm")
@@ -263,6 +363,42 @@ def draw(frame, text, colour=(227, 6, 19), logo=None, side=None):
         place = (margin, round(HEIGHT * 0.06)) if side == "left" else (WIDTH - margin - shown_w, round(HEIGHT * 0.06))
         image.paste(mark, place, mark)
     return image, side
+
+
+def text_box(text, side, box_w=None):
+    """Where the text of the thumbnail stands on a side, at most box_w wide: (left, top, right,
+    bottom) in pixels."""
+    from PIL import Image, ImageDraw
+    canvas = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    margin = round(WIDTH * 0.05)
+    words = topics.upper(" ".join(str(text).split())).split()
+    if not words:
+        return (0, 0, 0, 0)
+    font, size, lines = text_lines(canvas, words, box_w or WIDTH - 2 * margin, round(HEIGHT * 0.46))
+    step = round(size * 1.18)
+    widest = max(canvas.textlength(line, font=font) for line in lines) + 2 * round(size * 0.18)
+    top = HEIGHT - round(HEIGHT * 0.07) - step * len(lines)
+    left = margin if side == "left" else WIDTH - margin - widest
+    return (left, top, left + widest, top + step * len(lines))
+
+
+def covered_faces(faces, width, height):
+    """Faces given as shares of a frame, moved to shares of the thumbnail cut from it by cover()."""
+    scale = max(WIDTH / width, HEIGHT / height)
+    shown_w, shown_h = width * scale, height * scale
+    dx, dy = (shown_w - WIDTH) / 2, (shown_h - HEIGHT) / 2
+    return [((x * shown_w - dx) / WIDTH, (y * shown_h - dy) / HEIGHT, w * shown_w / WIDTH, h * shown_h / HEIGHT)
+            for x, y, w, h in faces]
+
+
+def faces_in(picture):
+    """The faces of a picture (PIL image) as shares of its width and height, found on a copy 640 wide."""
+    finder = face_finder()
+    if finder is None:
+        return []
+    small = picture.resize((640, max(round(picture.height * 640 / picture.width), 1)))
+    return [(x / small.width, y / small.height, w / small.width, h / small.height)
+            for x, y, w, h in (face["box"] for face in find_faces(finder, np.asarray(small)))]
 
 
 def save_jpeg(image, path):
@@ -357,7 +493,9 @@ def make(video, folder=None, text="", title="", moment=None, frames=None, colour
     text = text.strip() or next(iter(suggestions(saved)), "")
     title = title.strip() or next(iter(saved.get("titles") or []), "")
     step(85, _("Drawing the thumbnail"))
-    image, side = draw(grab(video, moment), text, titles.parse_colour(colour), logo or None)
+    frame = grab(video, moment)
+    faces = faces_in(frame)
+    image, side = draw(frame, text, titles.parse_colour(colour), logo or None, faces=faces)
     thumbnail = target / (video.stem + "_thumbnail.jpg")
     size = save_jpeg(image, thumbnail)
     step(95, _("Writing the upload sheet"))
@@ -371,15 +509,18 @@ def make(video, folder=None, text="", title="", moment=None, frames=None, colour
     step(100, _("Finished"))
     return {"output": sheet, "sheet": sheet, "thumbnail": thumbnail, "bytes": size, "moment": moment,
             "text": text, "title": title, "side": side, "frames": frames, "warnings": warnings,
-            "subtitles": subtitles}
+            "subtitles": subtitles, "faces": len(faces), "face_model": face_finder() is not None}
 
 
 def report(r):
     lines = [_("Thumbnail    : {path} ({kb} KB), the frame at {time}").format(
                  path=r["thumbnail"], kb=r["bytes"] // 1024, time=format_time(r["moment"])),
-             _("Its text     : {text}").format(text=r["text"] or "-"),
+             _("Its text     : {text}").format(text=r["text"] or "-")
+             + ("  " + _("(faces in the frame: {n})").format(n=r["faces"]) if r.get("face_model") else ""),
              _("Upload sheet : {path}").format(path=r["sheet"]),
              _("Title        : {title}").format(title=r["title"] or "-")]
+    if not r.get("face_model", True):
+        lines.append(_("The face model could not be downloaded, so the frames were judged without faces."))
     if r["warnings"]:
         lines += [_("Check before uploading:")] + [f"  - {warning}" for warning in r["warnings"]]
     else:

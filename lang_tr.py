@@ -966,6 +966,10 @@ TRANSLATIONS = {
     "Press Start to look for frames again.": "Kareleri yeniden aramak için Başlat'a bas.",
     "the thumbnail on the best frame and the upload sheet": "en iyi kareye kapak görseli ve yükleme sayfası",
     "Drawing the thumbnail": "Kapak görseli çiziliyor",
+    "Getting the face model ready": "Yüz modeli hazırlanıyor",
+    "(faces in the frame: {n})": "(karedeki yüz: {n})",
+    "The face model could not be downloaded, so the frames were judged without faces.":
+        "Yüz modeli indirilemedi; kareler yüzlere bakılmadan seçildi.",
     "Writing the upload sheet": "Yükleme sayfası yazılıyor",
     "Looking for good frames ({n} of {total})": "İyi kareler aranıyor ({n} / {total})",
     "run Content Analysis first; the thumbnail and the sheet are made from its texts.":

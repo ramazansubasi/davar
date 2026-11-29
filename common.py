@@ -1,11 +1,14 @@
-"""Shared helpers: errors, running ffmpeg/ffprobe, reading video metadata."""
+"""Shared helpers: errors, running ffmpeg/ffprobe, reading video metadata, fetching models."""
 
+import hashlib
 import json
 import math
 import re
 import subprocess
 import sys
+import urllib.request
 from fractions import Fraction
+from pathlib import Path
 
 from i18n import _
 
@@ -34,6 +37,46 @@ def run(command):
         message = result.stderr.decode("utf-8", "replace").strip()
         raise DavarError(_("{tool} failed:").format(tool=command[0]) + "\n" + message)
     return result.stdout
+
+
+def fingerprint(path):
+    """The SHA-256 of a file, as hex."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fetch(url, path, size, sha256, progress=None):
+    """Download a model to `path` once: kept when it is there already with the right size; otherwise
+    downloaded beside it and put in place only when its size and fingerprint are the expected ones.
+    Raises OSError when it cannot be downloaded and ValueError when it is not the expected file.
+    `progress` is told the share done, 0 to 1."""
+    path = Path(path)
+    if path.is_file() and path.stat().st_size == size:
+        return path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    draft = path.with_name(path.name + ".part")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as response, open(draft, "wb") as out:
+            done = 0
+            while True:
+                block = response.read(1 << 16)
+                if not block:
+                    break
+                out.write(block)
+                done += len(block)
+                if progress:
+                    progress(min(done / size, 1.0))
+    except OSError:
+        draft.unlink(missing_ok=True)
+        raise
+    if draft.stat().st_size != size or fingerprint(draft) != sha256:
+        draft.unlink(missing_ok=True)
+        raise ValueError(path.name)
+    draft.replace(path)
+    return path
 
 
 def video_info(path):
