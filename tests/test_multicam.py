@@ -34,9 +34,14 @@ class Shots(unittest.TestCase):
         self.assertEqual(self.plan(turns, 20.0), [(0.0, 20.0, "a")])
 
     def test_a_long_answer_looks_at_everyone_now_and_then(self):
-        shots = self.plan([(0.0, 60.0, 0)], 60.0, longest=20, rest=4)
+        shots = self.plan([(0.0, 60.0, 0)], 60.0, longest=20, rest=4, reactions=False)
         self.assertEqual(shots, [(0.0, 20.0, "a"), (20.0, 24.0, None), (24.0, 44.0, "a"), (44.0, 48.0, None),
                                  (48.0, 60.0, "a")])
+
+    def test_every_other_look_away_goes_to_the_listener(self):
+        shots = self.plan([(0.0, 5.0, 1), (5.0, 80.0, 0)], 80.0, longest=20, rest=4)
+        self.assertEqual(shots, [(0.0, 5.0, "b"), (5.0, 25.0, "a"), (25.0, 29.0, None), (29.0, 49.0, "a"),
+                                 (49.0, 51.5, "b"), (51.5, 71.5, "a"), (71.5, 75.5, None), (75.5, 80.0, "a")])
 
     def test_a_quick_exchange_shows_everyone(self):
         turns = [(0.0, 10.0, 0), (10.0, 12.0, 1), (12.0, 14.0, 0), (14.0, 16.0, 1), (16.0, 30.0, 0)]
@@ -66,7 +71,10 @@ class Shots(unittest.TestCase):
         self.assertEqual(with_wide, [(0.0, 10.0, None), (10.0, 20.0, "b"), (20.0, 40.0, None), (40.0, 44.0, "w"),
                                      (44.0, 57.0, None), (57.0, 60.0, "w")], "the main video is a close shot too")
         alone = self.plan(turns, 60.0, roles={"b": 1}, main=0, opening=5, longest=20)
-        self.assertEqual(alone, [(0.0, 10.0, None), (10.0, 20.0, "b"), (20.0, 60.0, None)], "no wide: no rules for it")
+        self.assertEqual(alone, [(0.0, 10.0, None), (10.0, 20.0, "b"), (20.0, 40.0, None), (40.0, 42.5, "b"),
+                                 (42.5, 60.0, None)], "no wide: the looks away all go to the listener")
+        nobody = self.plan(turns, 60.0, roles={"b": 1}, main=0, opening=5, longest=20, reactions=False)
+        self.assertEqual(nobody, [(0.0, 10.0, None), (10.0, 20.0, "b"), (20.0, 60.0, None)], "nor wide nor listener")
 
 
 class OnTheTimeline(unittest.TestCase):

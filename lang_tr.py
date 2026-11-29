@@ -828,6 +828,9 @@ TRANSLATIONS = {
     "then everyone is shown for a moment": "sonra kısa bir süre herkes gösterilir",
     "Everyone shown for": "Herkesin görüneceği süre",
     "when a speaker has been shown that long": "bir konuşmacı o kadar gösterildiğinde",
+    "Every other time, show the listener instead": "Her ikisinden birinde onun yerine dinleyeni göster",
+    "for two and a half seconds, on the camera of whoever listens; with no wide shot, every time":
+        "iki buçuk saniye, dinleyenin kamerasında; genel plan yoksa her seferinde",
     "No camera shows {names}: while they speak the picture stays on the video at the top.":
         "{names} için kamera yok: konuştuğunda görüntü üstteki videoda kalır.",
     "Add at least one camera file": "En az bir kamera dosyası ekle",

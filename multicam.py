@@ -36,6 +36,7 @@ BREAK = 4.0  # seconds of the main camera then
 LEAD = 0.15  # seconds the cut comes before the speaker starts
 OPENING = 5.0  # seconds showing everyone at the start
 ENDING = 3.0  # and at the end
+REACTION = 2.5  # seconds on the listener's camera, every other look away from a long answer
 WIDE = "wide"  # the role of a camera that shows everyone
 
 
@@ -61,7 +62,7 @@ def timeline_turns(turns, parts, fps):
 
 
 def plan_shots(turns, roles, total, shortest=SHORTEST, reply=REPLY, longest=LONGEST, rest=BREAK, lead=LEAD,
-               opening=OPENING, ending=ENDING, main=WIDE, available=None):
+               opening=OPENING, ending=ENDING, main=WIDE, available=None, reactions=True):
     """The shots of the edit: (start, end, camera) covering the timeline from 0 to `total` seconds,
     where camera is a key of `roles` or None for the main video. `turns` are (start, end, speaker)
     on the timeline; `roles` maps a camera to the speaker it shows (or WIDE), and `main` says what
@@ -72,7 +73,9 @@ def plan_shots(turns, roles, total, shortest=SHORTEST, reply=REPLY, longest=LONG
     the one before has finished); a turn shorter than `reply` does not cut. Everyone is shown (the
     wide: a camera showing everyone, or the main video when it is the wide) for the `opening` and
     the `ending`, for `rest` seconds after `longest` seconds on one speaker, and through an exchange
-    too quick for any shot to last `shortest` seconds. With no wide at all, those rules give way."""
+    too quick for any shot to last `shortest` seconds. With `reactions`, every other look away from a
+    long answer goes to the listener's camera instead, for REACTION seconds (every one of them when
+    there is no wide). With neither a wide nor a listener's camera, those rules give way."""
     camera_of = {main: None} if main != WIDE else {}
     for camera, role in roles.items():
         if role != WIDE:
@@ -83,6 +86,20 @@ def plan_shots(turns, roles, total, shortest=SHORTEST, reply=REPLY, longest=LONG
         wide = next((camera for camera, role in roles.items() if role == WIDE), "none")
     has_wide = wide != "none"
     kept = [turn for turn in turns if turn[1] - turn[0] >= reply]
+    speaker_of = dict(roles)
+    if main != WIDE:
+        speaker_of[None] = main
+
+    def listener(camera, at):
+        """The camera of whoever listens to the speaker of `camera` at `at`: the last other speaker
+        before then with a camera of their own; "none" when there is none."""
+        who = speaker_of.get(camera, WIDE)
+        if who == WIDE:
+            return "none"
+        before = [w for s, _e, w in kept if s < at and w != who and w in camera_of]
+        others = before[-1:] or [w for w in camera_of if w != who]
+        return camera_of[others[0]] if others else "none"
+
     cuts = [(0.0, wide if has_wide else (camera_of.get(kept[0][2]) if kept else None))]
     previous_end = 0.0
     for start, end, who in kept:
@@ -94,24 +111,29 @@ def plan_shots(turns, roles, total, shortest=SHORTEST, reply=REPLY, longest=LONG
         if end > start:
             shots.append([start, end, camera])
     shots = _joined(_recording(shots, available) if available is not None else shots)
-    if has_wide:
-        # the opening and the ending show everyone
+    if has_wide:  # the opening and the ending show everyone
         for a, b in ((0.0, min(opening, total)), (max(total - ending, 0.0), total)):
             if b > a:
                 shots = _joined(_laid_over(shots, a, b, wide))
-        # a long stretch on one speaker looks at everyone now and then
-        broken = []
-        for start, end, camera in shots:
-            if camera == wide or end - start <= longest + rest + shortest:
-                broken.append([start, end, camera])
-                continue
-            position = start
-            while end - position > longest + rest + shortest:
-                broken += [[position, position + longest, camera], [position + longest, position + longest + rest, wide]]
-                position += longest + rest
-            broken.append([position, end, camera])
-        # an exchange too quick for its shots goes to everyone
-        shots = _joined([[a, b, wide if b - a < shortest else c] for a, b, c in broken])
+    # a long stretch on one speaker looks away now and then: at everyone, or at the listener
+    reaction = max(REACTION, shortest)
+    broken = []
+    for start, end, camera in shots:
+        position, looks = start, 0
+        while camera != wide or not has_wide:
+            look = listener(camera, position + longest) if reactions and (looks % 2 or not has_wide) else "none"
+            if look == "none" and not has_wide:
+                break
+            target, length = (look, reaction) if look != "none" else (wide, rest)
+            if end - position <= longest + length + shortest:
+                break
+            broken += [[position, position + longest, camera], [position + longest, position + longest + length, target]]
+            position += longest + length
+            looks += 1
+        broken.append([position, end, camera])
+    shots = _joined(_recording(broken, available) if available is not None else broken)
+    if has_wide:  # an exchange too quick for its shots goes to everyone
+        shots = _joined([[a, b, wide if b - a < shortest else c] for a, b, c in shots])
     # what is still too short to see joins the shot before it (the first joins the one after it)
     while len(shots) > 1:
         short = next((i for i, (a, b, _c) in enumerate(shots) if b - a < shortest), None)
@@ -246,7 +268,7 @@ def first_words(turns, words, count=8):
 
 
 def make(video, cameras, words, folder=None, language="tr", main=WIDE, speakers_count=2, shortest=SHORTEST,
-         longest=LONGEST, rest=BREAK, names=(), progress=None):
+         longest=LONGEST, rest=BREAK, names=(), reactions=True, progress=None):
     """Put the other cameras on the timeline of the main video. `cameras` are (path, role) pairs, a
     role being the number of the speaker it shows (0 for whoever speaks first) or WIDE; `main` is
     what the main video shows; `names` are the speakers' names, in the order they first speak. A
@@ -292,7 +314,8 @@ def make(video, cameras, words, folder=None, language="tr", main=WIDE, speakers_
     available = {n: recording_on_timeline(c["position"], c["info"]["frames"] / float(c["info"]["fps"]), parts, fps)
                  for n, c in found.items()}
     shots = plan_shots(timeline_turns(turns, parts, fps), {n: c["role"] for n, c in found.items()}, total,
-                       shortest=shortest, longest=longest, rest=rest, main=main, available=available)
+                       shortest=shortest, longest=longest, rest=rest, main=main, available=available,
+                       reactions=reactions)
     step(90, _("Writing the timeline"))
     clips = camera_clips(shots, parts, fps, found)
     overlays = [o for o in known["overlays"] if not roughcut.is_camera(o) and o["path"].is_file()] + clips

@@ -1695,13 +1695,14 @@ class MultiCamPage(Page):
                      "and back to the wide shot now and then. The other cameras' files are matched to the video "
                      "by their sound and placed on the Rough Cut timeline, picture only, above the video.")
     key = "multicam"
-    general = ("shortest", "longest", "rest")
+    general = ("shortest", "longest", "rest", "reactions")
     per_video = ("cameras", "main_role")
 
     def build(self, parent):
         self.shortest = tk.DoubleVar(value=multicam.SHORTEST)
         self.longest = tk.DoubleVar(value=multicam.LONGEST)
         self.rest = tk.DoubleVar(value=multicam.BREAK)
+        self.reactions = tk.BooleanVar(value=True)
         self.main_role = tk.StringVar(value=multicam.WIDE)
         self.files = []  # [path, role]: role is multicam.WIDE or the number of a speaker, as text
         self.cameras = Held(lambda: [f"{path}|{role}" for path, role in self.files], self._set_cameras)
@@ -1755,6 +1756,10 @@ class MultiCamPage(Page):
                         format="%.1f").grid(row=row, column=1, sticky="w", pady=(8, 0))
             ttk.Label(g, text=_("s"), style="Card.TLabel").grid(row=row, column=2, sticky="w", padx=(6, 14), pady=(8, 0))
             ttk.Label(g, text=hint, style="CardMuted.TLabel").grid(row=row, column=3, sticky="w", pady=(8, 0))
+        ttk.Checkbutton(g, text=_("Every other time, show the listener instead"), variable=self.reactions,
+                        style="Card.TCheckbutton").grid(row=3, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        ttk.Label(g, text=_("for two and a half seconds, on the camera of whoever listens; with no wide shot, "
+                            "every time"), style="CardMuted.TLabel").grid(row=4, column=0, columnspan=4, sticky="w")
 
     # --- what a camera shows ---------------------------------------------------
     def _people(self):
@@ -1866,7 +1871,7 @@ class MultiCamPage(Page):
                     words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
                     main=multicam.WIDE if main == multicam.WIDE else int(main),
                     speakers_count=max(len(self._people()), 2), shortest=float(self.shortest.get()),
-                    longest=float(self.longest.get()), rest=float(self.rest.get()),
+                    longest=float(self.longest.get()), rest=float(self.rest.get()), reactions=self.reactions.get(),
                     names=[name for name, _title in self._people()])
 
     def run(self, settings, progress):
