@@ -400,6 +400,7 @@ def main():
     p.add_argument("video", type=Path, help="path of the video file")
     p.add_argument("--answer", type=Path, default=None, help="a file holding the AI chat's answer")
     p.add_argument("--claude", action="store_true", help="ask Claude Code, installed on this computer, for the answer")
+    p.add_argument("--codex", action="store_true", help="ask Codex, installed on this computer, for the answer")
     p.add_argument("--programme", default="", help="name of the programme")
     p.add_argument("--channel", default="", help="name of the channel")
     a = p.parse_args()
@@ -409,12 +410,13 @@ def main():
         language = saved.get("language", "tr") if saved else "tr"
         if a.answer:
             print(report_texts(finish(a.video, a.answer.read_text(encoding="utf-8"), language=language)))
-        elif a.claude:
+        elif a.claude or a.codex:
             import ai
             written = prepare(a.video, saved["words"] if saved else None, language=language,
                               programme=a.programme, channel=a.channel)
             print(report_prompt(written, copied=False))
-            print(report_texts(finish(a.video, ai.ask_claude(written["prompt"]), language=language)))
+            answer = ai.ask(written["prompt"], "codex" if a.codex else "claude")
+            print(report_texts(finish(a.video, answer, language=language)))
         else:
             print(report_prompt(prepare(a.video, saved["words"] if saved else None, language=language,
                                         programme=a.programme, channel=a.channel)))

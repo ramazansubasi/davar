@@ -518,31 +518,13 @@ TRANSLATIONS = {
     "Downloading the sound model (16 MB, only once)": "Ses modeli indiriliyor (16 MB, yalnızca bir kez)",
     "Listening for throat clearing": "Boğaz temizleme sesleri dinleniyor",
     "Finding where each throat clearing begins and ends": "Her boğaz temizlemenin başı ve sonu aranıyor",
-    "Has an AI write the YouTube texts: title suggestions, a description with chapters, tags, "
-    "a summary and social clip candidates. No key and no fee: Claude Code, when it is installed, "
-    "is asked straight away with your own Claude subscription; otherwise you paste Davar's "
-    "prompt into an AI chat and its answer back here.":
-        "YouTube metinlerini bir yapay zekâya yazdırır: başlık önerileri, bölüm zamanlı açıklama, etiketler, "
-        "özet ve sosyal klip adayları. Anahtar ve ücret gerekmez: Claude Code kuruluysa doğrudan, kendi Claude "
-        "aboneliğinle ona sorulur; değilse Davar'ın istemini bir yapay zekâ sohbetine, cevabını buraya "
-        "yapıştırırsın.",
-    "Ask Claude Code straight away": "Doğrudan Claude Code'a sor",
     "Claude Code writes the texts with your Claude subscription, in a few minutes. It is sent what "
     "you would paste into a chat: the transcript and the notes. The first time, sign in to it: "
     "type claude in a terminal and then /login.":
         "Metinleri Claude Code, Claude aboneliğinle birkaç dakikada yazar. Ona, bir sohbete yapıştıracağın "
         "şey gönderilir: döküm ve notlar. İlk seferde oturum aç: bir terminalde claude yaz, sonra /login.",
-    "Claude Code is not installed on this computer, so the prompt is copied for an AI chat. "
-    "Claude Code is Anthropic's command-line program: claude.com/product/claude-code":
-        "Bu bilgisayarda Claude Code kurulu değil; bu yüzden istem bir yapay zekâ sohbeti için kopyalanır. "
-        "Claude Code, Anthropic'in komut satırı programıdır: claude.com/product/claude-code",
-    "Claude Code is writing the texts (a few minutes)": "Claude Code metinleri yazıyor (birkaç dakika)",
-    "Claude Code answered.": "Claude Code cevap verdi.",
-    "Claude Code could not write the texts: {message}": "Claude Code metinleri yazamadı: {message}",
     "Claude Code is not installed on this computer; copy the prompt into an AI chat instead.":
         "Bu bilgisayarda Claude Code kurulu değil; istemi bunun yerine bir yapay zekâ sohbetine kopyala.",
-    "Claude Code gave no answer in {minutes} minutes.": "Claude Code {minutes} dakikada cevap vermedi.",
-    "Claude Code could not be started: {message}": "Claude Code başlatılamadı: {message}",
     "Claude Code did not answer: {message}": "Claude Code cevap vermedi: {message}",
     "an empty answer": "boş bir cevap",
     "Claude Code is not signed in. Open a terminal, type claude, sign in with /login, and try again.":
@@ -884,8 +866,6 @@ TRANSLATIONS = {
     "Ask again, though suggestions are already written": "Öneriler yazılmış olsa da yeniden sor",
     "Open the list": "Listeyi aç",
     "Open the pictures' folder": "Görsel klasörünü aç",
-    "Without Claude Code the prompt is copied: paste it into an AI chat, and its whole answer here.":
-        "Claude Code yoksa istem kopyalanır: onu bir yapay zekâ sohbetine, cevabının tamamını da buraya yapıştır.",
     "Read the answer": "Cevabı oku",
     "2. Pictures": "2. Görseller",
     "Put a picture or a piece of footage for a suggestion in the folder, named by its number: 03.jpg, "
@@ -909,23 +889,15 @@ TRANSLATIONS = {
     "In a box on the right": "Sağda bir kutuda",
     "In a box on the left": "Solda bir kutuda",
     "the placement can be: {choices}": "yerleşim şunlardan biri olabilir: {choices}",
-    "Claude Code lists them with your Claude subscription, in a few minutes. It is sent the transcript.":
-        "Claude Code onları Claude aboneliğinle birkaç dakikada listeler. Ona döküm gönderilir.",
-    "Claude Code is not installed on this computer, so the prompt is copied for an AI chat.":
-        "Bu bilgisayarda Claude Code kurulu değil; istem bir yapay zekâ sohbeti için kopyalanır.",
     "No suggestions yet.": "Henüz öneri yok.",
     "{n} suggestions are written.": "{n} öneri yazıldı.",
     "No suggestions yet: press Start to ask for them.": "Henüz öneri yok: istemek için Başlat'a bas.",
     "Pictures found: {found} of {lines}": "Bulunan görsel: {lines} satırdan {found}",
     "A line of the pictures cannot be read": "Görsel satırlarından biri okunamıyor",
-    "Claude Code is listing the pictures (a few minutes)": "Claude Code görselleri listeliyor (birkaç dakika)",
     "No picture is in the folder yet. Name each by the number of its suggestion (03.jpg or 03 town hall.png) "
     "and press Start again.":
         "Klasörde henüz görsel yok. Her birini önerisinin numarasıyla adlandır (03.jpg ya da 03 belediye.png) ve "
         "Başlat'a yeniden bas.",
-    "asks Claude Code for the pictures to cut in; places those already in its folder":
-        "araya girecek görselleri Claude Code'a sorar; klasöründe olanları yerleştirir",
-    "it needs Claude Code to run unattended": "başında beklemeden çalışması için Claude Code gerekiyor",
     "run Transcribe first; the suggestions are made from the transcript.":
         "önce İlk Analiz'i çalıştır; öneriler dökümden çıkarılır.",
     "{path} could not be read; ask for the suggestions again.": "{path} okunamadı; önerileri yeniden iste.",
@@ -1113,7 +1085,6 @@ TRANSLATIONS = {
         "16:9 ve sabit kadraj; yavaştır, sonraki adımlar yeni videoyla çalışır",
     "only once; a transcript already saved is used": "yalnızca bir kez; kayıtlı döküm varsa o kullanılır",
     "cuts the sure candidates without showing the list": "listeyi göstermeden emin olduğu adayları keser",
-    "asks Claude Code; without it the prompt is only copied": "Claude Code'a sorar; o yoksa istem yalnızca kopyalanır",
     "the names, the chapters of Content Analysis as topic titles, and the logo":
         "isimler, İçerik Analizi'nin bölümleri gündem KJ'si olarak ve logo",
     "makes every clip Content Analysis suggests": "İçerik Analizi'nin önerdiği tüm klipleri üretir",
@@ -1152,4 +1123,48 @@ TRANSLATIONS = {
     "The rest did not run: the steps after {step} work on what it makes.":
         "Geri kalanlar çalışmadı: {step} adımından sonrakiler onun ürettiğiyle çalışır.",
     "Stopped as asked.": "İstendiği gibi durduruldu.",
+    # --- AI programs: Claude Code or Codex -------------------------------------
+    "Has an AI write the YouTube texts: title suggestions, a description with chapters, tags, a summary and "
+    "social clip candidates. No key and no fee: Claude Code or Codex, when one is installed, is asked straight "
+    "away with your own Claude or ChatGPT subscription; otherwise you paste Davar's prompt into an AI chat and its "
+    "answer back here.":
+        "YouTube metinlerini bir yapay zekâya yazdırır: başlık önerileri, bölümleriyle açıklama, etiketler, özet ve "
+        "sosyal klip adayları. Anahtar ve ücret gerekmez: Claude Code ya da Codex kuruluysa doğrudan, kendi Claude "
+        "ya da ChatGPT aboneliğinle sorulur; değilse Davar'ın istemini bir yapay zekâ sohbetine, cevabını da buraya "
+        "yapıştırırsın.",
+    "Ask straight away:": "Doğrudan sor:",
+    "Ask straight away, as chosen on the Content Analysis page": "Doğrudan sor (İçerik Analizi sayfasında seçilen programa)",
+    "Codex writes the texts with your ChatGPT subscription, in a few minutes. It is sent what you would paste into "
+    "a chat: the transcript and the notes. The first time, sign in to it: type codex login in a terminal.":
+        "Metinleri Codex, ChatGPT aboneliğinle birkaç dakikada yazar. Ona, bir sohbete yapıştıracağın şey gönderilir: "
+        "döküm ve notlar. İlk seferde oturum aç: bir terminalde codex login yaz.",
+    "Neither Claude Code nor Codex is installed on this computer, so the prompt is copied for an AI chat. They are "
+    "the command-line programs of Anthropic (claude.com/product/claude-code) and OpenAI (Codex CLI).":
+        "Bu bilgisayarda ne Claude Code ne de Codex kurulu; bu yüzden istem bir yapay zekâ sohbeti için kopyalanır. "
+        "İkisi Anthropic'in (claude.com/product/claude-code) ve OpenAI'ın (Codex CLI) komut satırı programlarıdır.",
+    "Neither Claude Code nor Codex is installed on this computer, so the prompt is copied for an AI chat.":
+        "Bu bilgisayarda ne Claude Code ne de Codex kurulu; istem bir yapay zekâ sohbeti için kopyalanır.",
+    "{program} is writing the texts (a few minutes)": "{program} metinleri yazıyor (birkaç dakika)",
+    "{program} answered.": "{program} cevap verdi.",
+    "{program} could not write the texts: {message}": "{program} metinleri yazamadı: {message}",
+    "{program} lists them with your own subscription, in a few minutes. It is sent the transcript.":
+        "{program} onları kendi aboneliğinle birkaç dakikada listeler. Ona döküm gönderilir.",
+    "{program} is listing the pictures (a few minutes)": "{program} görselleri listeliyor (birkaç dakika)",
+    "Without Claude Code or Codex the prompt is copied: paste it into an AI chat, and its whole answer here.":
+        "Claude Code ya da Codex yoksa istem kopyalanır: onu bir yapay zekâ sohbetine, cevabının tamamını da "
+        "buraya yapıştır.",
+    "asks Claude Code or Codex; without them the prompt is only copied":
+        "Claude Code'a ya da Codex'e sorar; ikisi de yoksa istem yalnızca kopyalanır",
+    "asks Claude Code or Codex for the pictures to cut in; places those already in its folder":
+        "araya girecek görselleri Claude Code'a ya da Codex'e sorar; klasöründe olanları yerleştirir",
+    "it needs Claude Code or Codex to run unattended": "başında beklemeden çalışması için Claude Code ya da Codex gerekiyor",
+    "No AI program is installed on this computer; copy the prompt into an AI chat instead.":
+        "Bu bilgisayarda yapay zekâ programı kurulu değil; istemi bunun yerine bir yapay zekâ sohbetine kopyala.",
+    "{program} gave no answer in {minutes} minutes.": "{program} {minutes} dakikada cevap vermedi.",
+    "{program} could not be started: {message}": "{program} başlatılamadı: {message}",
+    "Codex is not installed on this computer; copy the prompt into an AI chat instead.":
+        "Bu bilgisayarda Codex kurulu değil; istemi bunun yerine bir yapay zekâ sohbetine kopyala.",
+    "Codex is not signed in. Open a terminal, type codex login, sign in, and try again.":
+        "Codex'te oturum açık değil. Bir terminal aç, codex login yaz, oturum aç ve yeniden dene.",
+    "Codex did not answer: {message}": "Codex cevap vermedi: {message}",
 }

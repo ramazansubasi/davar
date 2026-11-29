@@ -1892,11 +1892,11 @@ class MultiCamPage(Page):
 class ContentAnalysisPage(Page):
     name = N_("Content Analysis")
     description = N_("Has an AI write the YouTube texts: title suggestions, a description with chapters, tags, "
-                     "a summary and social clip candidates. No key and no fee: Claude Code, when it is installed, "
-                     "is asked straight away with your own Claude subscription; otherwise you paste Davar's "
-                     "prompt into an AI chat and its answer back here.")
+                     "a summary and social clip candidates. No key and no fee: Claude Code or Codex, when one is "
+                     "installed, is asked straight away with your own Claude or ChatGPT subscription; otherwise "
+                     "you paste Davar's prompt into an AI chat and its answer back here.")
     key = "content"
-    general = ("programme", "channel", "direct")
+    general = ("programme", "channel", "direct", "program")
     per_video = ("notes",)
 
     def build(self, parent):
@@ -1904,6 +1904,8 @@ class ContentAnalysisPage(Page):
         self.channel = tk.StringVar()
         self.notes = tk.StringVar()
         self.direct = tk.BooleanVar(value=True)
+        self.program = tk.StringVar(value="claude")  # the AI program asked, a key of ai.PROGRAMS
+        self.program.trace_add("write", lambda *_args: self.refresh_state())
 
         g = self.card(parent, None, _("1. Prepare the prompt"),
                       _("Start writes the transcript with its times on the Rough Cut timeline and who says "
@@ -1920,9 +1922,15 @@ class ContentAnalysisPage(Page):
                                                                    pady=(8, 0))
         self.prompt_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
         self.prompt_status.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
-        self.direct_box = ttk.Checkbutton(g, text=_("Ask Claude Code straight away"), variable=self.direct,
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.direct_box = ttk.Checkbutton(row, text=_("Ask straight away:"), variable=self.direct,
                                           style="Card.TCheckbutton")
-        self.direct_box.grid(row=4, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.direct_box.pack(side="left")
+        self.program_box = ttk.Combobox(row, width=14, state="readonly")
+        self.program_box.pack(side="left", padx=(10, 0))
+        self.program_box.bind("<<ComboboxSelected>>", lambda _e: self.program.set(
+            next((k for k, v in ai.PROGRAMS.items() if v == self.program_box.get()), "claude")))
         self.direct_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
         self.direct_status.grid(row=5, column=0, columnspan=3, sticky="w")
         self.copy_button = ttk.Button(g, text=_("Copy the prompt again"), command=self._copy_again)
@@ -1963,14 +1971,22 @@ class ContentAnalysisPage(Page):
             list=", ".join(name for name, _title in people)) if people
             else _("No speakers are written on the Titles page; the lines will not say who speaks.")))
         self.copy_button.configure(state="normal" if prompt is not None and prompt.is_file() else "disabled")
-        installed = ai.claude_path() is not None
-        self.direct_box.configure(state="normal" if installed else "disabled")
+        found = ai.installed()
+        program = self.chosen_program()
+        self.direct_box.configure(state="normal" if found else "disabled")
+        self.program_box.configure(values=[ai.name(key) for key in found],
+                                   state="readonly" if len(found) > 1 else "disabled")
+        self.program_box.set(ai.name(program) if program else "")
         self.direct_status.configure(text=(
             _("Claude Code writes the texts with your Claude subscription, in a few minutes. It is sent what "
               "you would paste into a chat: the transcript and the notes. The first time, sign in to it: "
-              "type claude in a terminal and then /login.") if installed else
-            _("Claude Code is not installed on this computer, so the prompt is copied for an AI chat. "
-              "Claude Code is Anthropic's command-line program: claude.com/product/claude-code")))
+              "type claude in a terminal and then /login.") if program == "claude" else
+            _("Codex writes the texts with your ChatGPT subscription, in a few minutes. It is sent what you "
+              "would paste into a chat: the transcript and the notes. The first time, sign in to it: type "
+              "codex login in a terminal.") if program == "codex" else
+            _("Neither Claude Code nor Codex is installed on this computer, so the prompt is copied for an AI "
+              "chat. They are the command-line programs of Anthropic (claude.com/product/claude-code) and "
+              "OpenAI (Codex CLI).")))
         if video and not self.app.transcript():
             return _("Run Transcribe first")
         return ""
@@ -1980,16 +1996,23 @@ class ContentAnalysisPage(Page):
         return dict(video=self.app.video_path(), folder=self.app.output_folder(),
                     words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
                     programme=self.programme.get(), channel=self.channel.get(), notes=self.notes.get(),
-                    people=self._people(), direct=self.direct.get() and ai.claude_path() is not None)
+                    people=self._people(), direct=self.direct.get() and self.chosen_program() is not None,
+                    program=self.chosen_program())
+
+    def chosen_program(self):
+        """The AI program to ask (a key of ai.PROGRAMS), or None when none is installed. Visual Assets asks
+        the same one."""
+        return ai.chosen(self.program.get())
 
     def run(self, settings, progress):
         settings = dict(settings)
-        direct = settings.pop("direct")
+        direct, program = settings.pop("direct"), settings.pop("program")
         result = content.prepare(progress=progress, **settings)
-        if direct:  # Claude Code answers here; a failure leaves the prompt to be pasted into a chat
-            progress(95, _("Claude Code is writing the texts (a few minutes)"))
+        if direct:  # the AI program answers here; a failure leaves the prompt to be pasted into a chat
+            result["program"] = ai.name(program)
+            progress(95, _("{program} is writing the texts (a few minutes)").format(program=result["program"]))
             try:
-                result["answer_text"] = ai.ask_claude(result["prompt"])
+                result["answer_text"] = ai.ask(result["prompt"], program)
                 result["texts"] = content.finish(settings["video"], result["answer_text"], settings["folder"],
                                                  settings["language"])
             except DavarError as e:
@@ -2009,11 +2032,12 @@ class ContentAnalysisPage(Page):
     def result_text(self, result):
         if result.get("texts"):
             return "\n".join([content.report_prompt(result, copied=False), "",
-                              _("Claude Code answered."), content.report_texts(result["texts"])])
+                              _("{program} answered.").format(program=result["program"]),
+                              content.report_texts(result["texts"])])
         text = content.report_prompt(result)
         if result.get("asked_error"):
-            text = (_("Claude Code could not write the texts: {message}").format(message=result["asked_error"])
-                    + "\n" + text)
+            text = (_("{program} could not write the texts: {message}").format(
+                program=result["program"], message=result["asked_error"]) + "\n" + text)
         return text
 
     def _copy(self, text):
@@ -2067,8 +2091,8 @@ class VisualAssetsPage(Page):
                         "the talk a picture could show, and when. They are listed next to the video "
                         "(<video>_visuals.txt) and a folder is made for the pictures (<video>_visuals). The "
                         "speakers, who are left out, come from the Titles page."))
-        self.direct_box = ttk.Checkbutton(g, text=_("Ask Claude Code straight away"), variable=self.direct,
-                                          style="Card.TCheckbutton")
+        self.direct_box = ttk.Checkbutton(g, text=_("Ask straight away, as chosen on the Content Analysis page"),
+                                          variable=self.direct, style="Card.TCheckbutton")
         self.direct_box.pack(anchor="w", pady=(8, 0))
         self.direct_status = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
         self.direct_status.pack(anchor="w")
@@ -2082,8 +2106,8 @@ class VisualAssetsPage(Page):
         self.list_button.pack(side="left")
         self.folder_button = ttk.Button(row, text=_("Open the pictures' folder"), command=lambda: self._open("pictures"))
         self.folder_button.pack(side="left", padx=(8, 0))
-        ttk.Label(g, text=_("Without Claude Code the prompt is copied: paste it into an AI chat, and its whole "
-                            "answer here."), style="CardMuted.TLabel", wraplength=680,
+        ttk.Label(g, text=_("Without Claude Code or Codex the prompt is copied: paste it into an AI chat, and its "
+                            "whole answer here."), style="CardMuted.TLabel", wraplength=680,
                   justify="left").pack(anchor="w", pady=(10, 0))
         self.answer = tk.Text(g, height=4, bg=FIELD, fg=TEXT, insertbackground=TEXT, bd=0, highlightthickness=1,
                               highlightbackground=BORDER, highlightcolor=ACCENT, font=("Consolas", 9),
@@ -2156,11 +2180,12 @@ class VisualAssetsPage(Page):
 
     def missing(self):
         where = self._paths() if self.app.video_path().is_file() else None
-        installed = ai.claude_path() is not None
-        self.direct_box.configure(state="normal" if installed else "disabled")
+        program = self._program()
+        self.direct_box.configure(state="normal" if program else "disabled")
         self.direct_status.configure(text=(
-            _("Claude Code lists them with your Claude subscription, in a few minutes. It is sent the transcript.")
-            if installed else _("Claude Code is not installed on this computer, so the prompt is copied for an AI chat.")))
+            _("{program} lists them with your own subscription, in a few minutes. It is sent the transcript.").format(
+                program=ai.name(program)) if program else
+            _("Neither Claude Code nor Codex is installed on this computer, so the prompt is copied for an AI chat.")))
         if where is None:
             return ""
         try:
@@ -2185,6 +2210,10 @@ class VisualAssetsPage(Page):
     def _people(self):
         return next(p for p in self.app.pages if isinstance(p, ContentAnalysisPage))._people()
 
+    def _program(self):
+        """The AI program chosen on the Content Analysis page, or None when none is installed."""
+        return next(p for p in self.app.pages if isinstance(p, ContentAnalysisPage)).chosen_program()
+
     def asks(self):
         """Whether Start asks for suggestions (else it only places the pictures)."""
         where = self._paths()
@@ -2194,7 +2223,8 @@ class VisualAssetsPage(Page):
         saved = self.app.transcript()
         return dict(video=self.app.video_path(), folder=self.app.output_folder(),
                     words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
-                    people=self._people(), ask=self.asks(), direct=self.direct.get() and ai.claude_path() is not None,
+                    people=self._people(), ask=self.asks(), direct=self.direct.get() and self._program() is not None,
+                    program=self._program(),
                     rows=self._rows(), seconds=float(self.seconds.get()), placement=self.placement.get())
 
     def run(self, settings, progress):
@@ -2208,8 +2238,8 @@ class VisualAssetsPage(Page):
             if not s["direct"]:
                 result["output"] = written["prompt_file"]
                 return result
-            progress(30, _("Claude Code is listing the pictures (a few minutes)"))
-            answer = ai.ask_claude(written["prompt"])
+            progress(30, _("{program} is listing the pictures (a few minutes)").format(program=ai.name(s["program"])))
+            answer = ai.ask(written["prompt"], s["program"])
             result["suggested"] = visuals.finish(s["video"], answer, s["words"], s["folder"], s["language"])
             rows = visuals.suggestion_rows(result["suggested"]["suggestions"]).splitlines()
             result["rows"] = "\n".join(rows)
@@ -2450,8 +2480,8 @@ class FullProcessPage(Page):
         ("transcribe", N_("only once; a transcript already saved is used")),
         ("rough_cut", N_("cuts the sure candidates without showing the list")),
         ("multicam", N_("places the other cameras set on its page")),
-        ("content", N_("asks Claude Code; without it the prompt is only copied")),
-        ("visuals", N_("asks Claude Code for the pictures to cut in; places those already in its folder")),
+        ("content", N_("asks Claude Code or Codex; without them the prompt is only copied")),
+        ("visuals", N_("asks Claude Code or Codex for the pictures to cut in; places those already in its folder")),
         ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
         ("social_clips", N_("makes every clip Content Analysis suggests")),
         ("publish", N_("the thumbnail on the best frame and the upload sheet")),
@@ -2571,8 +2601,8 @@ class FullProcessPage(Page):
                 return _("Content Analysis suggested no clips")
         if key == "multicam" and not page.files:
             return _("no other cameras are set for this video")
-        if key == "visuals" and page.asks() and not (page.direct.get() and ai.claude_path() is not None):
-            return _("it needs Claude Code to run unattended")
+        if key == "visuals" and page.asks() and not (page.direct.get() and page._program() is not None):
+            return _("it needs Claude Code or Codex to run unattended")
         if key == "publish" and self.fresh_content:
             page.forget()  # the texts and the frame come from what Content Analysis has just written
         return page.missing()

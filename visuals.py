@@ -10,7 +10,7 @@ goes onto the Rough Cut timeline at the moment the thing is named, on a track be
 and the logo. A picture of another shape (a portrait document, a logo) is shown over a blurred,
 darkened copy of itself. Running Rough Cut or Titles again keeps them.
 
-    python visuals.py "talk.mp4" --claude      # asks Claude Code for the suggestions
+    python visuals.py "talk.mp4" --claude      # asks Claude Code for the suggestions (--codex: Codex)
     python visuals.py "talk.mp4" --place       # places the pictures found in the folder
 """
 
@@ -531,6 +531,7 @@ def main():
     p = argparse.ArgumentParser(description="Suggest pictures to cut in, and place them on the timeline.")
     p.add_argument("video", type=Path, help="path of the video file")
     p.add_argument("--claude", action="store_true", help="ask Claude Code, installed on this computer, for the suggestions")
+    p.add_argument("--codex", action="store_true", help="ask Codex, installed on this computer, for the suggestions")
     p.add_argument("--answer", type=Path, default=None, help="a file holding the AI chat's answer")
     p.add_argument("--place", action="store_true", help="place the pictures found in the folder")
     p.add_argument("--seconds", type=float, default=SECONDS, help="how long each picture is shown")
@@ -543,12 +544,12 @@ def main():
         if a.place:
             rows = suggestion_rows(load(a.video)).splitlines()
             print(report_placed(place(a.video, rows, seconds=a.seconds)))
-        elif a.answer or a.claude:
+        elif a.answer or a.claude or a.codex:
             if a.answer:
                 answer = a.answer.read_text(encoding="utf-8")
             else:
                 import ai
-                answer = ai.ask_claude(prepare(a.video, words, language=language)["prompt"])
+                answer = ai.ask(prepare(a.video, words, language=language)["prompt"], "codex" if a.codex else "claude")
             print(report_suggestions(finish(a.video, answer, words, language=language)))
         else:
             written = prepare(a.video, words, language=language)
