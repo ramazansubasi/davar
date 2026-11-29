@@ -204,7 +204,7 @@ def own_microphones(levels):
                 and min((apart >= APART).mean(), (apart <= -APART).mean()) >= EACH_SHARE)
 
 
-def turns_by_microphone(levels, words):
+def turns_by_microphone(levels, words, shortest=SHORTEST_TURN):
     """Who speaks when, read from two microphones (see own_microphones): each word goes to the
     microphone on which it is louder, and the turns are smoothed as find_turns smooths them.
     A word heard about as loud on both stays with the speaker before it."""
@@ -227,14 +227,16 @@ def turns_by_microphone(levels, words):
             turns.append([start, end, who])
     if not turns:
         raise DavarError(_("there is too little speech to tell the speakers apart."))
-    return _numbered(join_short_turns(turns))
+    return _numbered(join_short_turns(turns, shortest))
 
 
-def who_speaks(video, words, count, language="tr", samples=None, microphones=None):
+def who_speaks(video, words, count, language="tr", samples=None, microphones=None, shortest=SHORTEST_TURN):
     """Who speaks when, as find_turns gives it. Two people with a microphone each on the two
     channels of the recording are told apart by their microphones, word by word; otherwise
     by their voices. `samples` and `microphones` are the audio as audio_levels gives it, when
-    it has been read already; without `samples` the audio of `video` is read here."""
+    it has been read already; without `samples` the audio of `video` is read here. Told by the
+    microphones, a turn shorter than `shortest` joins a neighbour; by the voices, one shorter
+    than SHORTEST_TURN always does, as a voice is told apart less surely."""
     if not words:
         raise DavarError(_("run Transcribe first; the speakers are told apart with the help of the transcript."))
     if samples is None:
@@ -243,5 +245,5 @@ def who_speaks(video, words, count, language="tr", samples=None, microphones=Non
         else:
             samples, _db = audio_levels(video)
     if count == 2 and own_microphones(microphones):
-        return turns_by_microphone(microphones, words)
+        return turns_by_microphone(microphones, words, shortest)
     return find_turns(samples, words, count, language)

@@ -10,7 +10,7 @@ import time
 from i18n import _
 
 # the steps in the order they run, by the key of their page
-STEPS = ("audio", "picture", "transcribe", "rough_cut", "content", "visuals", "titles", "social_clips", "publish")
+STEPS = ("audio", "picture", "transcribe", "rough_cut", "multicam", "content", "visuals", "titles", "social_clips", "publish")
 # the later steps work on what these make (the video, the transcript), so a failure stops the rest
 NEEDED = ("audio", "picture", "transcribe")
 

@@ -12,7 +12,7 @@ The name nods to two things: **Da**Vinci **R**esolve, and *Katır* ("mule"), İl
 
 ## Workflows
 
-Nine of the ten workflows work; one is planned. **Full Process**, at the top of the menu, runs them one after the other.
+All ten workflows work. **Full Process**, at the top of the menu, runs them one after the other.
 
 | No | Workflow | Status | What it does |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Nine of the ten workflows work; one is planned. **Full Process**, at the top of 
 | 02 | Picture | works | Reframes the video to 16:9 and locks a tripod shot so the background stands still |
 | 03 | Transcribe | works | Transcribes the speech once with word-level timing and saves it; writes subtitles (`.srt`) and text (`.txt`) |
 | 04 | Rough Cut | works | Finds silences, "uh / um" hesitations and filler words, lets you review the candidates, writes a Resolve timeline (`.fcpxml`) |
-| 05 | Multicam Edit | planned | Picks the camera of whoever is speaking |
+| 05 | Multicam Edit | works | Cuts to the camera of whoever is speaking: the other cameras' files, matched by their sound, on the Rough Cut timeline |
 | 06 | Content Analysis | works | Has Claude Code or an AI chat of your choice write the YouTube texts: titles, description with chapters, tags, social clip candidates |
 | 07 | Titles | works | Makes a transparent lower third with a soft entrance and exit for a speaker's name and title, and for the topic being talked about, and places them on the timeline |
 | 08 | Visual Assets | works | Lists what the talk names that a picture could show; places your pictures full screen with a slow zoom on the timeline |
@@ -206,6 +206,16 @@ Resolve does not read the markers of an FCPXML file, so the same markers are als
 
 With a transcript, **Find repeated words and talk about the recording** (on by default) looks for what an editor usually takes out by hand: a word or a few said twice in a row ("rahat konuşun rahat konuşun"), a word broken off and said again whole ("yayın yayından"), a sentence begun again after a pause or an "uh" with a different ending, and what is said to the crew rather than the viewer ("baştan alıyorum", "bunu keseriz", "kayıttayız"; in English "let me start again", "we'll cut that"). For a repeat the first try is offered; for talk to the crew, its sentence. When the words after "baştan alıyorum" were already said a little earlier, the whole abandoned take between is offered. Speech also repeats on purpose ("kaybede kaybede", "Her ikisi de …"), and a transcript cannot tell the two apart, so they arrive unticked as "repeated words? (listen)" and "talk about the recording? (listen)"; **Show → Repeats and retakes** lists them.
 
+## 05 Multicam Edit
+
+For a programme filmed with several cameras. The video chosen at the top is the main camera, usually the wide shot: its sound is the programme's sound and its picture shows whenever no other camera does. Add the other cameras' files and say what each shows (one speaker, or everyone); a camera split into several files is added as several. Then press Start (run Transcribe and Rough Cut first):
+
+- Each file is put in its place by its sound, as Audio places a separate recorder, so the camera's own microphone must have been on. A file whose sound does not match is left out and the log says so; a camera that starts late, stops early or has a gap leaves the main video on screen there.
+- Who speaks when comes from the transcript, and from the two microphones when each speaker wears one (then down to a reply of a second and a half). The log quotes the first words of each speaker, so a mix-up of who is who shows at once.
+- The edit cuts to the camera of whoever speaks 0.15 seconds before they begin, never before the one before has finished. A reply shorter than 1.5 seconds does not cut, no shot is shorter than 2.5 seconds, and everyone is shown for the first five seconds, the last three, an exchange too quick for its shots, and four seconds after twenty on one speaker. The three lengths can be changed.
+
+The cameras go onto the Rough Cut timeline on the track right above the video, picture only: the sound stays the main video's, and in Resolve deleting a camera's clip shows the main video again. Each clip ends at a join of the Rough Cut, so none runs on across a cut. The pictures of Visual Assets, the titles and the logo stay above them, and running Titles, Visual Assets or the logo again keeps them. Running Rough Cut again takes them off (its cuts change), and the log says to run Multicam Edit again. The closer framing of Rough Cut is taken off, as the cameras do that work. A camera with another frame rate than the main video's is used, and the log asks you to check in Resolve that the lips move with the sound.
+
 ## 06 Content Analysis
 
 Has an AI chat write the texts for YouTube: five title suggestions, a description, chapters, tags, a short summary and three to five candidate ranges for social clips. It needs no key and costs nothing, because you do the asking:
@@ -289,12 +299,13 @@ Nothing is uploaded: that would need a key of a Google account. Content Analysis
 
 ## Full Process
 
-Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Content Analysis, Visual Assets, Titles, Social Clips and Publish; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
+Runs the workflows you tick one after the other, unattended: choose the video, press Start, and come back to the timeline, the YouTube texts, the titles and the clips. Each step uses the settings on its own page, so set them there once; Davar remembers them. By default it runs Transcribe, Rough Cut, Multicam Edit, Content Analysis, Visual Assets, Titles, Social Clips and Publish; Audio and Picture can be ticked too, and the steps after them then work on the video they write.
 
 Nothing is asked while it runs:
 
 - **Rough Cut** cuts only the candidates it is sure of, as with **Show me the candidates before cutting** unticked. The unsure ones stay in; open the Rough Cut page afterwards to go through them.
 - **Content Analysis** asks Claude Code when it is installed. Without it the prompt is only copied, so the Titles get no chapters and Social Clips no candidates.
+- **Multicam Edit** places the other cameras set on its page for this video; without any it is skipped.
 - **Visual Assets** asks Claude Code for the suggestions the first time and places the pictures already in their folder; without Claude Code it is skipped.
 - **Titles** makes the names written on its page, takes the chapters Content Analysis has just written as topic titles (when **Topic titles** is ticked there) and puts the logo in its corner.
 - **Social Clips** makes every candidate of Content Analysis, with the kicker, framing and extras set on its page.
@@ -319,7 +330,7 @@ The computational parts (silence and hesitation detection, candidate selection, 
 python -m unittest discover tests
 ```
 
-**Adding a workflow.** In `davar_gui.pyw` write a class derived from `Page` and add it to the `PAGES` list; the video and output folder pickers, the Start button, the progress bar and the log come for free. List the names of its settings in `general` (remembered as last used) or `per_video` (remembered with the video) and they are kept between sessions; see `memory.py`. Planned workflows live in the same file as stubs derived from `Planned`.
+**Adding a workflow.** In `davar_gui.pyw` write a class derived from `Page` and add it to the `PAGES` list; the video and output folder pickers, the Start button, the progress bar and the log come for free. List the names of its settings in `general` (remembered as last used) or `per_video` (remembered with the video) and they are kept between sessions; see `memory.py`.
 
 **Adding a language.** Source strings are English. Create `lang_<code>.py` with a `TRANSLATIONS` dict (see `lang_tr.py`) and add the language to `LANGUAGES` in `i18n.py`. A test fails if a string used in the code has no Turkish translation.
 

@@ -557,29 +557,55 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
     own above everything from the start of the timeline to its end. `markers` are (frame of
     the video, note) pairs, shown in Resolve as markers on the clip holding that frame.
 
-    Pictures cut in by Visual Assets (overlays whose file name starts with "visual_") go on the
-    track right above the video, the titles above them and the still above all; without such
-    pictures the titles are on the first track above the video and the still on the second.
+    An overlay with "camera" is another camera's file shown by Multicam Edit: it also has
+    "source", the second of that file shown at "at", and "camera", the file's "width", "height",
+    "fps", "timecode" and "frames". It is placed as picture only (the sound stays the video's),
+    and cut where the part it starts in ends, so that it never runs on across a cut.
+
+    The tracks above the video hold, from the lowest: the other cameras, the pictures cut in by
+    Visual Assets (file names starting with "visual_"), the titles, and the still above all;
+    a kind that is not there takes no track.
     """
     fps = info["fps"]
-    pictures = any(Path(o["path"]).name.startswith("visual_") for o in overlays)
+    has_cameras = any("camera" in o for o in overlays)
+    has_pictures = any(Path(o["path"]).name.startswith("visual_") for o in overlays)
+    lane_titles = 1 + has_cameras + has_pictures
 
     def t(frame):
         return f"{frame * fps.denominator}/{fps.numerator}s"
 
+    def lane_of(overlay):
+        if "camera" in overlay:
+            return 1
+        return 1 + has_cameras if Path(overlay["path"]).name.startswith("visual_") else lane_titles
+
     name = video.stem
     zero = info.get("timecode", 0)  # the video's own start timecode: its source times count from there
     assets, above = {}, {}  # overlay path -> resource id; part index -> lines of the clips above it
+    cameras = {}  # camera file -> (resource id, its "camera" dict)
     for overlay in sorted(overlays, key=lambda o: o["at"]):
         place = timeline_place(parts, overlay["at"])
         if place is None:
             continue
         path = Path(overlay["path"])
-        lane = 1 if path.name.startswith("visual_") or not pictures else 2
+        if "camera" in overlay:
+            moved = place[1] - overlay["at"]  # frames skipped when it starts in a part that was cut
+            length = min(overlay["frames"] - moved, parts[place[0]][1] - place[1])
+            if length <= 0:
+                continue
+            camera = overlay["camera"]
+            rate = camera["fps"]
+            resource = cameras.setdefault(path, (f"rc{len(cameras) + 1}", camera))[0]
+            shown = camera["timecode"] + round((Fraction(overlay["source"]).limit_denominator(100000)
+                                                + Fraction(moved) / fps) * rate)
+            above.setdefault(place[0], []).append(
+                f'              <video name={quoteattr(path.stem)} lane="1" offset="{t(zero + place[1])}" '
+                f'ref="{resource}" start="{shown * rate.denominator}/{rate.numerator}s" duration="{t(length)}"/>')
+            continue
         assets.setdefault(path, (f"r{len(assets) + 3}", overlay["frames"]))
         above.setdefault(place[0], []).append(
-            f'              <asset-clip name={quoteattr(path.stem)} lane="{lane}" offset="{t(zero + place[1])}" start="0s" '
-            f'duration="{t(overlay["frames"])}" tcFormat="NDF" ref="{assets[path][0]}"/>')
+            f'              <asset-clip name={quoteattr(path.stem)} lane="{lane_of(overlay)}" offset="{t(zero + place[1])}" '
+            f'start="0s" duration="{t(overlay["frames"])}" tcFormat="NDF" ref="{assets[path][0]}"/>')
     notes = {}  # part index -> marker lines
     for frame, note in sorted(markers):
         place = timeline_place(parts, frame)
@@ -607,6 +633,15 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
             f'videoSources="1" duration="{t(frames)}">',
             f'      <media-rep kind="original-media" src={quoteattr(path.resolve().as_uri())}/>',
             "    </asset>")),
+        *(line for path, (resource, camera) in cameras.items() for rate in (camera["fps"],) for line in (
+            f'    <format id="f{resource}" name="FFVideoFormatRateUndefined" '
+            f'frameDuration="{rate.denominator}/{rate.numerator}s" width="{camera["width"]}" '
+            f'height="{camera["height"]}" colorSpace="1-1-1 (Rec. 709)"/>',
+            f'    <asset id="{resource}" name={quoteattr(path.stem)} '
+            f'start="{camera["timecode"] * rate.denominator}/{rate.numerator}s" hasVideo="1" format="f{resource}" '
+            f'videoSources="1" duration="{camera["frames"] * rate.denominator}/{rate.numerator}s">',
+            f'      <media-rep kind="original-media" src={quoteattr(path.resolve().as_uri())}/>',
+            "    </asset>")),
         "  </resources>",
         "  <library>",
         '    <event name="davar">',
@@ -622,7 +657,7 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
                 f'start="{t(zero + start)}" duration="{t(end - start)}" tcFormat="NDF" ref="r2"')
         inside = list(above.get(index, []))
         if still and index == 0:  # the picture rides on the first part and lasts the whole timeline
-            inside.append(f'              <video name={quoteattr(Path(still).stem)} lane="{3 if pictures else 2}" '
+            inside.append(f'              <video name={quoteattr(Path(still).stem)} lane="{lane_titles + 1}" '
                           f'offset="{t(zero + start)}" '
                           f'ref="rs" start="0s" duration="{t(sum(b - a for a, b in parts))}"/>')
         scale, x, y = framings[index] if framings else WIDE
@@ -652,6 +687,8 @@ def read_timeline(path, video, info):
     try:
         root = ElementTree.parse(path).getroot()
         sources = {asset.get("id"): asset.find("media-rep").get("src") for asset in root.iter("asset")}
+        assets = {asset.get("id"): asset for asset in root.iter("asset")}
+        formats = {form.get("id"): form for form in root.iter("format")}
         if sources.get("r2") != Path(video).resolve().as_uri() or frames(root.find(".//format").get("frameDuration")) != 1:
             return None
         zero = next(frames(a.get("start", "0s")) for a in root.iter("asset") if a.get("id") == "r2")
@@ -669,7 +706,20 @@ def read_timeline(path, video, info):
                 overlays.append({"path": Path(url2pathname(unquote(urlparse(sources[upper.get("ref")]).path))),
                                  "at": frames(upper.get("offset")) - zero, "frames": frames(upper.get("duration"))})
             for picture in clip.findall("video"):
-                still = Path(url2pathname(unquote(urlparse(sources[picture.get("ref")]).path)))
+                found = Path(url2pathname(unquote(urlparse(sources[picture.get("ref")]).path)))
+                if not picture.get("ref").startswith("rc"):
+                    still = found
+                    continue
+                asset = assets[picture.get("ref")]  # another camera
+                form = formats[asset.get("format")]
+                rate = 1 / Fraction(form.get("frameDuration").rstrip("s"))
+                begins = Fraction(asset.get("start", "0s").rstrip("s"))
+                overlays.append({"path": found, "at": frames(picture.get("offset")) - zero,
+                                 "frames": frames(picture.get("duration")),
+                                 "source": float(Fraction(picture.get("start").rstrip("s")) - begins),
+                                 "camera": {"width": int(form.get("width")), "height": int(form.get("height")),
+                                            "fps": rate, "timecode": int(begins * rate),
+                                            "frames": int(Fraction(asset.get("duration").rstrip("s")) * rate)}})
             for marker in clip.findall("marker"):
                 markers.append((frames(marker.get("start")) - zero, marker.get("value", "")))
     except (OSError, ElementTree.ParseError, AttributeError, KeyError, TypeError, ValueError, ZeroDivisionError):
@@ -1012,9 +1062,11 @@ def apply(state, output=None, review=False, close_up=None, places=(), speakers=2
     if not parts:
         raise DavarError(_("the whole video looks silent; try lowering the threshold."))
     output = Path(output) if output else video.with_name(video.stem + "_cut.fcpxml")
-    # name titles that Titles placed on an earlier cut of this video stay on the new one
+    # name titles that Titles placed on an earlier cut of this video stay on the new one; the other
+    # cameras of Multicam Edit do not, as their shots were cut to the joins of the earlier cut
     earlier = read_timeline(output, video, info)
-    titles = [o for o in earlier["overlays"] if o["path"].is_file()] if earlier else []
+    titles = [o for o in earlier["overlays"] if o["path"].is_file() and "camera" not in o] if earlier else []
+    cameras_dropped = bool(earlier) and any("camera" in o for o in earlier["overlays"])
     still = earlier["still"] if earlier and earlier["still"] and earlier["still"].is_file() else None
     framed, by_microphone = None, False
     if close_up:
@@ -1071,7 +1123,7 @@ def apply(state, output=None, review=False, close_up=None, places=(), speakers=2
         "marker_file": marker_file if markers else None,
         "checks": [(timeline_place(parts, frame)[2] / fps, frame / fps, word) for frame, word in checks],
         "keep_from": state.get("keep_from"), "keep_to": state.get("keep_to"),
-        "remove": state.get("remove", []), "moved": state.get("moved", 0),
+        "remove": state.get("remove", []), "moved": state.get("moved", 0), "cameras_dropped": cameras_dropped,
     }
 
 
@@ -1122,6 +1174,8 @@ def report(r, detailed=True):
             lines.append("  " + _("... and {n} more candidates").format(n=len(r["candidates"]) - 15))
     lines.append("\n" + _("Timeline written: {path}").format(path=r["output"]))
     lines.append(two_microphones_note())
+    if r.get("cameras_dropped"):
+        lines.append(_("The other cameras of Multicam Edit were taken off, as the cuts changed: run Multicam Edit again."))
     if r.get("subtitles"):
         lines.append(_("Subtitles for this timeline: {path}").format(path=r["subtitles"]))
     if r.get("titles"):

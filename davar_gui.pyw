@@ -31,6 +31,7 @@ import dictionary  # noqa: E402
 import i18n  # noqa: E402
 import logo as corner_logo  # noqa: E402
 import memory  # noqa: E402
+import multicam  # noqa: E402
 import picture  # noqa: E402
 import publish  # noqa: E402
 import rhythm  # noqa: E402
@@ -1673,34 +1674,192 @@ class SocialClipsPage(Page):
         return clips.report_many(result["many"]) if "many" in result else clips.report(result)
 
 
-class Planned(Page):
-    """A workflow that is not written yet: explains what it will do and what it needs."""
 
-    ready = False
-    will_do = ()
-    needs = ""
+class MultiCamPage(Page):
+    name = N_("Multicam Edit")
+    description = N_("For a programme filmed with several cameras: cuts to the camera of whoever is speaking, "
+                     "and back to the wide shot now and then. The other cameras' files are matched to the video "
+                     "by their sound and placed on the Rough Cut timeline, picture only, above the video.")
+    key = "multicam"
+    general = ("shortest", "longest", "rest")
+    per_video = ("cameras", "main_role")
 
     def build(self, parent):
-        self.card(parent, None, _("Not written yet"), _("This workflow is planned but does not work."))
-        g = self.card(parent, None, _("What it will do"))
-        for line in self.will_do:
-            ttk.Label(g, text="•  " + _(line), style="Card.TLabel", wraplength=700,
-                      justify="left").pack(anchor="w", pady=(6, 0))
-        if self.needs:
-            self.card(parent, None, _("What it needs"), _(self.needs))
+        self.shortest = tk.DoubleVar(value=multicam.SHORTEST)
+        self.longest = tk.DoubleVar(value=multicam.LONGEST)
+        self.rest = tk.DoubleVar(value=multicam.BREAK)
+        self.main_role = tk.StringVar(value=multicam.WIDE)
+        self.files = []  # [path, role]: role is multicam.WIDE or the number of a speaker, as text
+        self.cameras = Held(lambda: [f"{path}|{role}" for path, role in self.files], self._set_cameras)
 
+        g = self.card(parent, None, _("The video at the top"),
+                      _("The main camera: its sound is the programme's sound, and its picture is shown whenever no "
+                        "other camera is. Usually the wide shot."))
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.pack(anchor="w", pady=(8, 0))
+        ttk.Label(row, text=_("It shows"), style="Card.TLabel").pack(side="left")
+        self.main_box = ttk.Combobox(row, width=28, state="readonly")
+        self.main_box.pack(side="left", padx=(12, 0))
+        self.main_box.bind("<<ComboboxSelected>>", lambda _e: self._main_chosen())
+        self.main_role.trace_add("write", lambda *_args: self._show_roles())
 
-class MultiCamPage(Planned):
-    name = N_("Multicam Edit")
-    description = N_("Picks the camera of whoever is speaking and returns to the wide shot now and then "
-                     "to keep the edit natural.")
-    will_do = (
-        N_("You link each microphone to a speaker and to the camera to show while they speak."),
-        N_("It picks the camera by speaker, respecting the shortest and longest shot length."),
-        N_("At intervals it returns to the wide shot (two-shot or wide)."),
-        N_("It writes the result as one timeline for Resolve."),
-    )
-    needs = N_("Synchronised camera files and separate audio per speaker. Cannot be used on single-camera shoots.")
+        g = self.card(parent, None, _("The other cameras"),
+                      _("Their files, filmed at the same time; a camera split into several files can be added as "
+                        "several. Davar finds where each belongs by its sound, so its microphone must have been "
+                        "on. Say what each shows: one speaker, or everyone. The speakers are named on the Titles "
+                        "page, in the order they first speak."))
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.pack(fill="x", pady=(8, 0))
+        self.listbox = tk.Listbox(row, height=5, bg=FIELD, fg=TEXT, bd=0, highlightthickness=1,
+                                  highlightbackground=BORDER, selectbackground="#36415A", selectforeground="white",
+                                  activestyle="none", font=("Segoe UI", 10), exportselection=False)
+        self.listbox.pack(side="left", fill="x", expand=True)
+        self.listbox.bind("<<ListboxSelect>>", lambda _e: self._selected())
+        buttons = ttk.Frame(row, style="Card.TFrame")
+        buttons.pack(side="left", padx=(10, 0), anchor="n")
+        ttk.Button(buttons, text=_("Add…"), command=self._browse).pack(fill="x")
+        ttk.Button(buttons, text=_("Remove"), command=self._remove).pack(fill="x", pady=(6, 0))
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.pack(anchor="w", pady=(8, 0))
+        ttk.Label(row, text=_("The chosen camera shows"), style="Card.TLabel").pack(side="left")
+        self.role_box = ttk.Combobox(row, width=28, state="readonly")
+        self.role_box.pack(side="left", padx=(12, 0))
+        self.role_box.bind("<<ComboboxSelected>>", lambda _e: self._role_chosen())
+        self.cameras_note = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
+        self.cameras_note.pack(anchor="w", pady=(8, 0))
+
+        g = self.card(parent, None, _("Shots"),
+                      _("A reply shorter than a second and a half does not cut. The first five seconds and the last "
+                        "three show everyone, and so does an exchange too quick for its shots."))
+        g.columnconfigure(3, weight=1)
+        for row, (label, variable, low, high, hint) in enumerate((
+                (_("Shortest shot"), self.shortest, 1.5, 6, _("a shorter one joins the one before it")),
+                (_("Longest on one speaker"), self.longest, 8, 60, _("then everyone is shown for a moment")),
+                (_("Everyone shown for"), self.rest, 2, 8, _("when a speaker has been shown that long")))):
+            ttk.Label(g, text=label, style="Card.TLabel").grid(row=row, column=0, sticky="w", padx=(0, 12), pady=(8, 0))
+            ttk.Spinbox(g, textvariable=variable, from_=low, to=high, increment=0.5, width=6,
+                        format="%.1f").grid(row=row, column=1, sticky="w", pady=(8, 0))
+            ttk.Label(g, text=_("s"), style="Card.TLabel").grid(row=row, column=2, sticky="w", padx=(6, 14), pady=(8, 0))
+            ttk.Label(g, text=hint, style="CardMuted.TLabel").grid(row=row, column=3, sticky="w", pady=(8, 0))
+
+    # --- what a camera shows ---------------------------------------------------
+    def _people(self):
+        return next(p for p in self.app.pages if isinstance(p, ContentAnalysisPage))._people()
+
+    def _roles(self):
+        """(role, label) choices: everyone, then each speaker by name."""
+        names = [name for name, _title in self._people()]
+        choices = [(multicam.WIDE, _("Everyone (the wide shot)"))]
+        for n in range(max(len(names), 2)):
+            choices.append((str(n), names[n] if n < len(names) else
+                            (_("Whoever speaks first") if n == 0 else _("Whoever speaks second") if n == 1
+                             else _("Speaker {n}").format(n=n + 1))))
+        return choices
+
+    def _label(self, role):
+        return dict(self._roles()).get(role, role)
+
+    def _show_roles(self):
+        labels = [label for _role, label in self._roles()]
+        self.main_box.configure(values=labels)
+        self.role_box.configure(values=labels)
+        self.main_box.set(self._label(self.main_role.get()))
+        self.listbox.delete(0, "end")
+        for path, role in self.files:
+            self.listbox.insert("end", f"{Path(path).name}   —   {self._label(role)}")
+
+    def _main_chosen(self):
+        chosen = dict((label, role) for role, label in self._roles()).get(self.main_box.get(), multicam.WIDE)
+        self.main_role.set(chosen)
+        self.refresh_state()
+
+    def _selected(self):
+        chosen = self.listbox.curselection()
+        if chosen:
+            self.role_box.set(self._label(self.files[chosen[0]][1]))
+
+    def _role_chosen(self):
+        role = dict((label, role) for role, label in self._roles()).get(self.role_box.get())
+        chosen = self.listbox.curselection()
+        if role is None or not chosen:
+            return
+        for i in chosen:
+            self.files[i][1] = role
+        self._show_roles()
+        for i in chosen:
+            self.listbox.selection_set(i)
+        self.refresh_state()
+        self.app.remember_soon()
+
+    # --- the files -------------------------------------------------------------
+    def _browse(self):
+        start = self.app.video_path().parent if self.app.video.get().strip() else None
+        for path in filedialog.askopenfilenames(title=_("Choose the other cameras' files"), filetypes=media_types(),
+                                                initialdir=start if start and start.is_dir() else None):
+            self.add(path)
+
+    def add(self, path, role=None):
+        path = str(Path(os.path.normpath(path)))
+        if any(path == known for known, _role in self.files):
+            return
+        if role is None:  # the next speaker without a camera, else everyone
+            taken = {r for _p, r in self.files} | {self.main_role.get()}
+            role = next((r for r, _label in self._roles()[1:] if r not in taken), multicam.WIDE)
+        self.files.append([path, role])
+        self._show_roles()
+        self.refresh_state()
+        self.app.remember_soon()
+
+    def _remove(self):
+        for i in reversed(self.listbox.curselection()):
+            del self.files[i]
+        self._show_roles()
+        self.refresh_state()
+        self.app.remember_soon()
+
+    def _set_cameras(self, lines):
+        self.files = []
+        for line in lines:
+            path, _sep, role = str(line).rpartition("|")
+            if path and Path(path).is_file():
+                self.files.append([path, role or multicam.WIDE])
+        self._show_roles()
+
+    def missing(self):
+        self._show_roles()
+        names = [label for role, label in self._roles()[1:]
+                 if role != self.main_role.get() and role not in {r for _p, r in self.files}]
+        self.cameras_note.configure(text=_("No camera shows {names}: while they speak the picture stays on the "
+                                           "video at the top.").format(names=", ".join(names))
+                                    if self.files and names else "")
+        if not self.app.transcript():
+            return _("Run Transcribe first")
+        if not self.files:
+            return _("Add at least one camera file")
+        for path, _role in self.files:
+            if not Path(path).is_file():
+                return _("{file} is not found").format(file=Path(path).name)
+        if all(role == self.main_role.get() for _path, role in self.files):
+            return _("Every camera shows the same as the video at the top")
+        return ""
+
+    def read_settings(self):
+        saved = self.app.transcript()
+        main = self.main_role.get()
+        return dict(video=self.app.video_path(), folder=self.app.output_folder(),
+                    cameras=[(Path(path), multicam.WIDE if role == multicam.WIDE else int(role))
+                             for path, role in self.files],
+                    words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
+                    main=multicam.WIDE if main == multicam.WIDE else int(main),
+                    speakers_count=max(len(self._people()), 2), shortest=float(self.shortest.get()),
+                    longest=float(self.longest.get()), rest=float(self.rest.get()),
+                    names=[name for name, _title in self._people()])
+
+    def run(self, settings, progress):
+        return multicam.make(progress=progress, **settings)
+
+    def result_text(self, result):
+        return multicam.report(result)
 
 
 class ContentAnalysisPage(Page):
@@ -2250,13 +2409,14 @@ class FullProcessPage(Page):
         ("picture", N_("16:9 and a still frame; slow, and the next steps use the new video")),
         ("transcribe", N_("only once; a transcript already saved is used")),
         ("rough_cut", N_("cuts the sure candidates without showing the list")),
+        ("multicam", N_("places the other cameras set on its page")),
         ("content", N_("asks Claude Code; without it the prompt is only copied")),
         ("visuals", N_("asks Claude Code for the pictures to cut in; places those already in its folder")),
         ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
         ("social_clips", N_("makes every clip Content Analysis suggests")),
         ("publish", N_("the thumbnail on the best frame and the upload sheet")),
     )
-    ON = ("transcribe", "rough_cut", "content", "visuals", "titles", "social_clips", "publish")
+    ON = ("transcribe", "rough_cut", "multicam", "content", "visuals", "titles", "social_clips", "publish")
     general = tuple("do_" + key for key, _hint in STEPS)
 
     def build(self, parent):
@@ -2369,6 +2529,8 @@ class FullProcessPage(Page):
             page._take_candidates()
             if not page._ticked():
                 return _("Content Analysis suggested no clips")
+        if key == "multicam" and not page.files:
+            return _("no other cameras are set for this video")
         if key == "visuals" and page.asks() and not (page.direct.get() and ai.claude_path() is not None):
             return _("it needs Claude Code to run unattended")
         if key == "publish" and self.fresh_content:

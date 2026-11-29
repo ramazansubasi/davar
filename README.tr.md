@@ -12,7 +12,7 @@ Adı iki yere selam veriyor: **Da**Vinci **R**esolve'a ve bu işin Türkiye'deki
 
 ## İş akışları
 
-On iş akışından dokuzu çalışıyor, biri planlandı. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
+On iş akışının hepsi çalışıyor. Menünün en üstündeki **Tam Süreç** onları sırayla çalıştırır.
 
 | No | İş akışı | Durum | Ne yapar |
 |---|---|---|---|
@@ -20,7 +20,7 @@ On iş akışından dokuzu çalışıyor, biri planlandı. Menünün en üstünd
 | 02 | Görüntü | çalışıyor | Videoyu 16:9 kadraja getirir ve sehpa çekimini sabitler; arka plan yerinden oynamaz |
 | 03 | İlk Analiz | çalışıyor | Konuşmayı bir kez, kelime zamanlarıyla yazıya döker ve kaydeder; altyazı (`.srt`) ve metin (`.txt`) üretir |
 | 04 | Kaba Kurgu | çalışıyor | Sessizlikleri, "ııı / eee" duraksamalarını ve dolgu kelimelerini bulur; adayları onayına sunar; Resolve çizelgesi (`.fcpxml`) yazar |
-| 05 | Çok Kamera Kurgusu | planlandı | Kim konuşuyorsa onun kamerasını seçer |
+| 05 | Çok Kamera Kurgusu | çalışıyor | Kim konuşuyorsa onun kamerasına geçer: öteki kameraların sesleriyle eşlenen dosyaları Kaba Kurgu çizelgesinde |
 | 06 | İçerik Analizi | çalışıyor | YouTube metinlerini Claude Code'a ya da seçtiğin bir yapay zekâ sohbetine yazdırır: başlıklar, bölüm zamanlı açıklama, etiketler, sosyal klip adayları |
 | 07 | Yazılar | çalışıyor | Konuşmacı adı ve unvanı, bir de konuşulan gündem için saydam zeminli, yumuşak giriş-çıkışlı KJ (alt bant) videoları üretir ve zaman çizelgesine yerleştirir |
 | 08 | Görsel Malzeme | çalışıyor | Konuşmada adı geçip görselle gösterilebilecekleri listeler; görsellerini tam ekran, yavaş yakınlaştırmayla çizelgeye yerleştirir |
@@ -200,6 +200,16 @@ Resolve, FCPXML dosyasındaki işaretleri okumaz; bu yüzden aynı işaretler ç
 
 Döküm varken **Tekrarlanan sözleri ve çekimle ilgili konuşmaları bul** (varsayılan olarak açık), kurgucunun genellikle elle çıkardığı şeyleri arar: art arda iki kez söylenen bir ya da birkaç kelime ("rahat konuşun rahat konuşun"), yarıda kesilip yeniden bütün söylenen kelime ("yayın yayından"), bir duraksama ya da "ııı"dan sonra yeniden başlanıp başka türlü biten cümle ve izleyiciye değil ekibe söylenenler ("baştan alıyorum", "bunu keseriz", "kayıttayız"). Tekrarda ilk deneme, ekibe söylenende o cümle önerilir. "Baştan alıyorum"dan sonraki sözler biraz önce de söylenmişse aradaki yarım kalan çekimin tamamı önerilir. Konuşmada bilerek yapılan tekrarlar da olur ("kaybede kaybede", "Her ikisi de …") ve döküm ikisini ayıramaz; bu yüzden işaretsiz olarak "tekrarlanan söz? (dinle)" ve "çekimle ilgili konuşma? (dinle)" diye gelirler. **Göster → Tekrarlar ve çekim konuşmaları** onları listeler.
 
+## 05 Çok Kamera Kurgusu
+
+Birkaç kamerayla çekilmiş programlar için. Üstte seçilen video ana kameradır, çoğunlukla genel plan: sesi programın sesidir, görüntüsü de başka bir kamera gösterilmediği her an görünür. Öteki kameraların dosyalarını ekle ve her birinin ne gösterdiğini seç (bir konuşmacı ya da herkes); birkaç dosyaya bölünmüş bir kamera birkaç dosya olarak eklenir. Sonra Başlat'a bas (önce İlk Analiz ve Kaba Kurgu):
+
+- Her dosya, Ses iş akışının ayrı kayıt cihazını yerleştirdiği gibi, sesinden yerine oturtulur; bu yüzden kameranın kendi mikrofonu açık olmalı. Sesi eşlenemeyen dosya dışarıda kalır ve kayıt penceresi bunu söyler; geç başlayan, erken biten ya da arası kesilen bir kamerada o anlarda ana video görünür.
+- Kimin ne zaman konuştuğu dökümden, her konuşmacının kendi yaka mikrofonu varsa iki mikrofondan da bulunur (o zaman bir buçuk saniyelik cevaplara kadar). Kayıt penceresi her konuşmacının ilk sözlerini yazar; kimin kim olduğu karışmışsa hemen görülür.
+- Kurgu, konuşanın kamerasına o başlamadan 0,15 saniye önce geçer, ama öncekinin sözü bitmeden asla. 1,5 saniyeden kısa bir cevap kesme yaptırmaz, hiçbir plan 2,5 saniyeden kısa olmaz; ilk beş ve son üç saniyede, planlara yetmeyecek kadar hızlı bir karşılıklı konuşmada ve bir konuşmacıda yirmi saniyeden sonra dört saniye herkes gösterilir. Bu üç süre değiştirilebilir.
+
+Kameralar Kaba Kurgu çizelgesine videonun hemen üstündeki ize, yalnızca görüntü olarak girer: ses ana videonundur, Resolve'da bir kameranın klibini silmek ana videoyu yeniden gösterir. Her klip Kaba Kurgu'nun bir birleşiminde biter, hiçbiri bir kesimin ötesine taşmaz. Görsel Malzeme'nin görselleri, yazılar ve logo onların üstünde kalır; Yazılar, Görsel Malzeme ya da logo yeniden çalışınca kameralar yerinde durur. Kaba Kurgu yeniden çalışırsa (kesimleri değişir) kaldırılırlar ve kayıt penceresi Çok Kamera Kurgusu'nu yeniden çalıştırmanı söyler. Kaba Kurgu'nun yakın kadrajı kaldırılır, o işi kameralar yapar. Kare hızı ana videodan farklı bir kamera kullanılır; kayıt penceresi Resolve'da dudakların sesle uyduğuna bakmanı ister.
+
 ## 06 İçerik Analizi
 
 YouTube metinlerini bir yapay zekâ sohbetine yazdırır: beş başlık önerisi, açıklama, bölümler, etiketler, kısa bir özet ve sosyal klip için üç-beş aday aralık. Anahtar ve ücret gerekmez, çünkü soruyu sen sorarsın:
@@ -283,12 +293,13 @@ Hiçbir şey yüklenmez: bunun için bir Google hesabının anahtarı gerekirdi.
 
 ## Tam Süreç
 
-İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, döndüğünde zaman çizelgesi, YouTube metinleri, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki ayarları kullanır; onları orada bir kez ayarla, Davar hatırlar. Varsayılan olarak İlk Analiz, Kaba Kurgu, İçerik Analizi, Görsel Malzeme, Yazılar, Sosyal Klipler ve Yayın çalışır; Ses ve Görüntü de işaretlenebilir, o zaman sonraki adımlar onların yazdığı videoyla çalışır.
+İşaretlediğin iş akışlarını başında beklemene gerek kalmadan sırayla çalıştırır: videoyu seç, Başlat'a bas, döndüğünde zaman çizelgesi, YouTube metinleri, yazılar ve klipler hazır olsun. Her adım kendi sayfasındaki ayarları kullanır; onları orada bir kez ayarla, Davar hatırlar. Varsayılan olarak İlk Analiz, Kaba Kurgu, Çok Kamera Kurgusu, İçerik Analizi, Görsel Malzeme, Yazılar, Sosyal Klipler ve Yayın çalışır; Ses ve Görüntü de işaretlenebilir, o zaman sonraki adımlar onların yazdığı videoyla çalışır.
 
 Çalışırken hiçbir şey sorulmaz:
 
 - **Kaba Kurgu** yalnızca emin olduğu adayları keser; **Adayları kesmeden önce bana göster** işaretsizmiş gibi. Emin olmadıkları kalır; sonra Kaba Kurgu sayfasını açıp onlara bakabilirsin.
 - **İçerik Analizi** kuruluysa Claude Code'a sorar. O yoksa istem yalnızca kopyalanır; bu durumda Yazılar bölüm, Sosyal Klipler aday bulamaz.
+- **Çok Kamera Kurgusu** bu video için sayfasında ayarlanan öteki kameraları yerleştirir; hiç yoksa atlanır.
 - **Görsel Malzeme** ilk seferde önerileri Claude Code'a sorar ve klasörüne konmuş görselleri yerleştirir; Claude Code yoksa atlanır.
 - **Yazılar** sayfasına yazılan isimleri üretir, İçerik Analizi'nin az önce yazdığı bölümleri gündem KJ'si olarak alır (orada **Gündem KJ'leri** işaretliyse) ve logoyu köşesine koyar.
 - **Sosyal Klipler** İçerik Analizi'nin tüm adaylarını, sayfasındaki üst satır, kadraj ve eklerle üretir.

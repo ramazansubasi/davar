@@ -787,25 +787,79 @@ TRANSLATIONS = {
     "Write the start and end time": "Başlangıç ve bitiş zamanını yaz",
     "Write a headline or a kicker for the intro cover": "Giriş kapağı için başlık ya da üst yazı yaz",
 
-    # --- interface: planned workflows ----------------------------------------
-    "Not written yet": "Henüz yazılmadı",
-    "This workflow is planned but does not work.": "Bu iş akışı planlandı ama çalışmıyor.",
-    "What it will do": "Ne yapacak",
-    "What it needs": "Ne gerekiyor",
+    # --- multicam edit ----------------------------------------------------------
     "Multicam Edit": "Çok Kamera Kurgusu",
-    "Picks the camera of whoever is speaking and returns to the wide shot now and then "
-    "to keep the edit natural.":
-        "Kim konuşuyorsa onun kamerasını seçer; arada genel plana dönerek kurguyu doğal tutar.",
-    "You link each microphone to a speaker and to the camera to show while they speak.":
-        "Her mikrofonu bir konuşmacıya ve o konuşurken gösterilecek kameraya bağlarsın.",
-    "It picks the camera by speaker, respecting the shortest and longest shot length.":
-        "Konuşana göre kamera seçer; en kısa ve en uzun plan süresine uyar.",
-    "At intervals it returns to the wide shot (two-shot or wide).":
-        "Belirli aralıklarla genel plana (ikili ya da geniş çekim) döner.",
-    "It writes the result as one timeline for Resolve.": "Sonucu Resolve için tek çizelge olarak yazar.",
-    "Synchronised camera files and separate audio per speaker. Cannot be used on single-camera shoots.":
-        "Birbirine eşlenmiş (senkron) kamera dosyaları ve konuşmacı başına ayrı ses. "
-        "Tek kameralı çekimlerde kullanılamaz.",
+    "For a programme filmed with several cameras: cuts to the camera of whoever is speaking, and back to the "
+    "wide shot now and then. The other cameras' files are matched to the video by their sound and placed on the "
+    "Rough Cut timeline, picture only, above the video.":
+        "Birkaç kamerayla çekilmiş bir program için: kim konuşuyorsa onun kamerasına geçer, arada genel plana "
+        "döner. Öteki kameraların dosyaları videoya sesleriyle eşlenir ve Kaba Kurgu çizelgesine, videonun "
+        "üstüne, yalnızca görüntü olarak yerleştirilir.",
+    "The video at the top": "Üstteki video",
+    "The main camera: its sound is the programme's sound, and its picture is shown whenever no other camera is. "
+    "Usually the wide shot.":
+        "Ana kamera: sesi programın sesidir, görüntüsü de başka bir kamera gösterilmediği her an görünür. "
+        "Çoğunlukla genel plandır.",
+    "It shows": "Gösterdiği",
+    "The other cameras": "Öteki kameralar",
+    "Their files, filmed at the same time; a camera split into several files can be added as several. Davar "
+    "finds where each belongs by its sound, so its microphone must have been on. Say what each shows: one "
+    "speaker, or everyone. The speakers are named on the Titles page, in the order they first speak.":
+        "Aynı anda çekilmiş dosyaları; birkaç dosyaya bölünmüş bir kamera birkaç dosya olarak eklenebilir. Davar "
+        "her birinin yerini sesinden bulur, bu yüzden kameranın mikrofonu açık olmalı. Her birinin ne "
+        "gösterdiğini seç: bir konuşmacı ya da herkes. Konuşmacılar Yazılar sayfasında, ilk konuştukları "
+        "sırayla yazılır.",
+    "Choose the other cameras' files": "Öteki kameraların dosyalarını seç",
+    "The chosen camera shows": "Seçili kamera gösteriyor",
+    "Everyone (the wide shot)": "Herkes (genel plan)",
+    "Whoever speaks first": "İlk konuşan",
+    "Whoever speaks second": "İkinci konuşan",
+    "Speaker {n}": "{n}. konuşmacı",
+    "Shots": "Planlar",
+    "A reply shorter than a second and a half does not cut. The first five seconds and the last three show "
+    "everyone, and so does an exchange too quick for its shots.":
+        "Bir buçuk saniyeden kısa bir cevap kesme yaptırmaz. İlk beş ve son üç saniyede herkes görünür; planlara "
+        "yetmeyecek kadar hızlı bir karşılıklı konuşmada da.",
+    "Shortest shot": "En kısa plan",
+    "a shorter one joins the one before it": "daha kısası bir öncekine katılır",
+    "Longest on one speaker": "Bir konuşmacıda en uzun",
+    "then everyone is shown for a moment": "sonra kısa bir süre herkes gösterilir",
+    "Everyone shown for": "Herkesin görüneceği süre",
+    "when a speaker has been shown that long": "bir konuşmacı o kadar gösterildiğinde",
+    "No camera shows {names}: while they speak the picture stays on the video at the top.":
+        "{names} için kamera yok: konuştuğunda görüntü üstteki videoda kalır.",
+    "Add at least one camera file": "En az bir kamera dosyası ekle",
+    "{file} is not found": "{file} bulunamadı",
+    "Every camera shows the same as the video at the top": "Bütün kameralar üstteki videoyla aynı şeyi gösteriyor",
+    "places the other cameras set on its page": "sayfasında ayarlanan öteki kameraları yerleştirir",
+    "no other cameras are set for this video": "bu video için başka kamera ayarlanmamış",
+    "add at least one other camera.": "en az bir başka kamera ekle.",
+    "run Transcribe first; who speaks when is found with the help of the transcript.":
+        "önce İlk Analiz'i çalıştır; kimin ne zaman konuştuğu dökümün yardımıyla bulunur.",
+    "{name}: {message}": "{name}: {message}",
+    "{name}: its sound could not be matched to the main video. Was it filmed at the same time, with its own "
+    "microphone on?":
+        "{name}: sesi ana videoyla eşlenemedi. Aynı anda, kendi mikrofonu açık olarak mı çekildi?",
+    "Reading the sound of the main video": "Ana videonun sesi okunuyor",
+    "Finding where {name} belongs": "{name} dosyasının yeri bulunuyor",
+    "everyone": "herkes",
+    "speaker {n}": "{n}. konuşmacı",
+    "{name}: shows {role}; starts at {time} of the main video; on screen {seconds:.0f} s":
+        "{name}: gösterdiği {role}; ana videonun {time} anında başlıyor; {seconds:.0f} sn ekranda",
+    "Left out: {message}": "Dışarıda kaldı: {message}",
+    "{who} begins: “{text} …”": "İlk sözleri ({who}): “{text} …”",
+    "Edit         : {shots} shots; the main video is on screen for {share:.0f}% of the time":
+        "Kurgu        : {shots} plan; ana video sürenin yüzde {share:.0f} kadarında ekranda",
+    "The closer framing of Rough Cut was taken off: the cameras do that work now.":
+        "Kaba Kurgu'nun yakın kadrajı kaldırıldı: o işi artık kameralar yapıyor.",
+    "Another frame rate than the main video's: {list}. Check in Resolve that the lips move with the sound.":
+        "Kare hızı ana videodan farklı: {list}. Resolve'da dudakların sesle uyduğuna bak.",
+    "Placed on the Rough Cut timeline, on the track right above the video.":
+        "Kaba Kurgu çizelgesine, videonun hemen üstündeki ize yerleştirildi.",
+    "The other cameras of Multicam Edit were taken off, as the cuts changed: run Multicam Edit again.":
+        "Kesimler değiştiği için Çok Kamera Kurgusu'nun kameraları kaldırıldı: Çok Kamera Kurgusu'nu yeniden çalıştır.",
+    'write each camera as "file=speaker", for example "close.mp4=1"':
+        'her kamerayı "dosya=konuşmacı" diye yaz, örneğin "yakin.mp4=1"',
     "Content Analysis": "İçerik Analizi",
     "Visual Assets": "Görsel Malzeme",
     "Cuts in pictures where the talk names something that can be shown: an AI lists the places, people, "
