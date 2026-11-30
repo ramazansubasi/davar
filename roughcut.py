@@ -551,6 +551,19 @@ def is_camera(overlay):
     return "camera" in overlay and not overlay.get("visual")
 
 
+FILL_AT_MOST = 1.5  # beyond this (an upright phone video, say) filling would cut away too much
+
+
+def fill_zoom(camera, info):
+    """How much to enlarge a camera's picture, fitted into the video's frame as Resolve does, so that it
+    fills the frame: a camera of another shape would otherwise leave bands where the video below shows
+    through. 1 when the shapes match, or when filling would need more than FILL_AT_MOST."""
+    ours = Fraction(info["width"], info["height"])
+    theirs = Fraction(camera["width"], camera["height"])
+    zoom = max(ours, theirs) / min(ours, theirs)
+    return 1 if zoom > FILL_AT_MOST else math.ceil(zoom * 10000) / 10000  # up, so no hair-thin band is left
+
+
 def is_visual(overlay):
     """Whether an overlay is a picture or footage cut in by Visual Assets."""
     return bool(overlay.get("visual")) or Path(overlay["path"]).name.startswith("visual_")
@@ -570,6 +583,7 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
     An overlay with "camera" is another camera's file shown by Multicam Edit: it also has
     "source", the second of that file shown at "at", and "camera", the file's "width", "height",
     "fps", "timecode" and "frames"; "wide" marks a camera that shows everyone. It is placed as picture only (the sound stays the video's),
+    enlarged to fill the frame when its shape differs a little from the video's (see fill_zoom),
     and cut where the part it starts in ends, so that it never runs on across a cut. The same with
     "visual" is footage cut in by Visual Assets, placed the same way on the pictures' track.
 
@@ -611,9 +625,14 @@ def write_fcpxml(output, video, info, parts, label="cut", overlays=(), framings=
             resource = cameras.setdefault(path, (f"{kind}{len(cameras) + 1}", camera))[0]
             shown = camera["timecode"] + round((Fraction(overlay["source"]).limit_denominator(100000)
                                                 + Fraction(moved) / fps) * rate)
+            opening = (f'              <video name={quoteattr(path.stem)} lane="{lane_of(overlay)}" '
+                       f'offset="{t(zero + place[1])}" ref="{resource}" '
+                       f'start="{shown * rate.denominator}/{rate.numerator}s" duration="{t(length)}"')
+            zoom = fill_zoom(camera, info)
             above.setdefault(place[0], []).append(
-                f'              <video name={quoteattr(path.stem)} lane="{lane_of(overlay)}" offset="{t(zero + place[1])}" '
-                f'ref="{resource}" start="{shown * rate.denominator}/{rate.numerator}s" duration="{t(length)}"/>')
+                opening + "/>" if zoom == 1 else
+                f'{opening}>\n                <adjust-conform type="fit"/>\n'
+                f'                <adjust-transform scale="{zoom:g} {zoom:g}"/>\n              </video>')
             continue
         assets.setdefault(path, (f"r{len(assets) + 3}", overlay["frames"]))
         above.setdefault(place[0], []).append(

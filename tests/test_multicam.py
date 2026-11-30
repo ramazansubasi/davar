@@ -130,6 +130,29 @@ class OnTheTimeline(unittest.TestCase):
         self.assertFalse(back["close.mp4"].get("wide", False))
         self.assertTrue(all(roughcut.is_camera(o) for o in back.values()))
 
+    def test_a_camera_of_another_shape_fills_the_frame(self):
+        info = {"fps": Fraction(25), "frames": 2500, "width": 1920, "height": 1080, "duration": 100.0,
+                "audio_channels": 2, "audio_rate": 48000, "timecode": 0}
+        phone = {"width": 2336, "height": 1080, "fps": Fraction(30), "timecode": 0, "frames": 3000}
+        same = {"width": 1280, "height": 720, "fps": Fraction(50), "timecode": 0, "frames": 5000}
+        upright = {"width": 1080, "height": 1920, "fps": Fraction(30), "timecode": 0, "frames": 3000}
+        self.assertEqual(roughcut.fill_zoom(phone, info), 1.2167, "wider: enlarged until the height fills")
+        self.assertEqual(roughcut.fill_zoom({**phone, "width": 1440, "height": 1080}, info), 1.3334, "narrower")
+        self.assertEqual(roughcut.fill_zoom(same, info), 1)
+        self.assertEqual(roughcut.fill_zoom(upright, info), 1, "filling would cut away too much")
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            video, output = folder / "talk.mp4", folder / "talk_cut.fcpxml"
+            clips = [{"path": folder / "phone.mp4", "at": 0, "frames": 100, "source": 0.0, "camera": phone},
+                     {"path": folder / "close.mp4", "at": 200, "frames": 100, "source": 0.0, "camera": same}]
+            roughcut.write_fcpxml(output, video, info, [(0, 2500)], overlays=clips)
+            text = output.read_text(encoding="utf-8")
+            self.assertEqual(text.count('<adjust-transform scale="1.2167 1.2167"/>'), 1)
+            self.assertEqual(text.count('<adjust-conform type="fit"/>'), 1)
+            back = roughcut.read_timeline(output, video, info)
+        self.assertEqual([o["path"].name for o in back["overlays"]], ["phone.mp4", "close.mp4"])
+        self.assertEqual(back["framings"], [roughcut.WIDE], "the camera's enlargement is not the video's framing")
+
 
 if __name__ == "__main__":
     unittest.main()
