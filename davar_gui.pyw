@@ -1754,8 +1754,13 @@ class MultiCamPage(Page):
         self.rest = tk.DoubleVar(value=multicam.BREAK)
         self.reactions = tk.BooleanVar(value=True)
         self.main_role = tk.StringVar(value=multicam.WIDE)
-        self.files = []  # [path, role]: role is multicam.WIDE or the number of a speaker, as text
-        self.cameras = Held(lambda: [f"{path}|{role}" for path, role in self.files], self._set_cameras)
+        # [path, role, size]: role is multicam.WIDE or the number of a speaker, as text; size is multicam.FILL
+        # or how much the picture is enlarged, in percent (100: the whole picture, fitted into the frame)
+        self.files = []
+        self.cameras = Held(lambda: [f"{path}|{role}|{size}" for path, role, size in self.files], self._set_cameras)
+        self.fill = tk.BooleanVar(value=True)
+        self.size = tk.DoubleVar(value=100.0)
+        self._shapes = {}  # file -> (width, height), read once
 
         g = self.card(parent, None, _("The video at the top"),
                       _("The main camera: its sound is the programme's sound, and its picture is shown whenever no "
@@ -1790,6 +1795,23 @@ class MultiCamPage(Page):
         self.role_box = ttk.Combobox(row, width=28, state="readonly")
         self.role_box.pack(side="left", padx=(12, 0))
         self.role_box.bind("<<ComboboxSelected>>", lambda _e: self._role_chosen())
+        row = ttk.Frame(g, style="Card.TFrame")
+        row.pack(anchor="w", pady=(8, 0))
+        self.fill_box = ttk.Checkbutton(row, text=_("Fill the frame"), variable=self.fill, style="Card.TCheckbutton",
+                                        command=self._fill_chosen)
+        self.fill_box.pack(side="left")
+        ttk.Label(row, text=_("Size"), style="Card.TLabel").pack(side="left", padx=(18, 0))
+        self.size_box = ttk.Spinbox(row, textvariable=self.size, from_=50, to=400, increment=1, width=7,
+                                    format="%.1f", command=self._size_chosen)
+        self.size_box.pack(side="left", padx=(8, 0))
+        for event in ("<Return>", "<FocusOut>"):
+            self.size_box.bind(event, lambda _e: self._size_chosen())
+        ttk.Label(row, text="%", style="Card.TLabel").pack(side="left", padx=(6, 0))
+        ttk.Label(g, text=_("For the chosen camera. A picture of another shape than the video at the top (a phone's, "
+                            "say) leaves bands where that video shows through. Fill the frame enlarges it until none "
+                            "show, cutting off its edges. Untick it to set the size yourself: 100% shows the whole "
+                            "picture. The video at the top is never changed."),
+                  style="CardMuted.TLabel", wraplength=680, justify="left").pack(anchor="w", pady=(4, 0))
         self.cameras_note = ttk.Label(g, text="", style="CardMuted.TLabel", wraplength=680, justify="left")
         self.cameras_note.pack(anchor="w", pady=(8, 0))
 
@@ -1841,8 +1863,9 @@ class MultiCamPage(Page):
         self.role_box.configure(values=labels)
         self.main_box.set(self._label(self.main_role.get()))
         self.listbox.delete(0, "end")
-        for path, role in self.files:
-            self.listbox.insert("end", f"{Path(path).name}   —   {self._label(role)}")
+        for path, role, size in self.files:
+            self.listbox.insert("end", f"{Path(path).name}   —   {self._label(role)}   —   {self._size_text(path, size)}")
+        self._show_size()
 
     def _main_chosen(self):
         chosen = dict((label, role) for role, label in self._roles()).get(self.main_box.get(), multicam.WIDE)
@@ -1853,6 +1876,68 @@ class MultiCamPage(Page):
         chosen = self.listbox.curselection()
         if chosen:
             self.role_box.set(self._label(self.files[chosen[0]][1]))
+        self._show_size()
+
+    # --- how large a camera's picture is shown ---------------------------------
+    def _fill_percent(self, path):
+        """How large `path`'s picture must be shown to fill the frame of the video at the top, in percent;
+        None when either cannot be read."""
+        try:
+            shapes = []
+            for file in (str(self.app.video_path()), str(path)):
+                if file not in self._shapes:
+                    info = video_info(file)
+                    self._shapes[file] = (info["width"], info["height"])
+                width, height = self._shapes[file]
+                shapes.append({"width": width, "height": height})
+            return 100 * roughcut.fill_zoom(shapes[1], shapes[0])
+        except (DavarError, OSError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None
+
+    def _size_text(self, path, size):
+        if size == multicam.FILL:
+            percent = self._fill_percent(path) if self.app.video.get().strip() else None
+            return (_("fills the frame ({size:.1f}%)").format(size=percent) if percent is not None
+                    else _("fills the frame"))
+        return _("size {size:.1f}%").format(size=float(size))
+
+    def _show_size(self):
+        """Show the size of the first chosen camera; with none chosen there is nothing to set."""
+        chosen = self.listbox.curselection()
+        if not chosen:
+            self.fill_box.configure(state="disabled")
+            self.size_box.configure(state="disabled")
+            return
+        path, _role, size = self.files[chosen[0]]
+        self.fill_box.configure(state="normal")
+        self.fill.set(size == multicam.FILL)
+        percent = self._fill_percent(path) if size == multicam.FILL else float(size)
+        self.size.set(round(percent, 1) if percent is not None else 100.0)
+        self.size_box.configure(state="disabled" if size == multicam.FILL else "normal")
+
+    def _change_sizes(self, size):
+        chosen = self.listbox.curselection()
+        for i in chosen:
+            self.files[i][2] = size
+        self._show_roles()
+        for i in chosen:
+            self.listbox.selection_set(i)
+        self._show_size()
+        self.app.remember_soon()
+
+    def _fill_chosen(self):
+        """Ticked: filled. Unticked: the size it had while filling, from where the user changes it."""
+        self._change_sizes(multicam.FILL if self.fill.get() else self._read_size())
+
+    def _size_chosen(self):
+        if not self.fill.get() and self.listbox.curselection():
+            self._change_sizes(self._read_size())
+
+    def _read_size(self):
+        try:
+            return round(min(max(float(self.size.get()), 10.0), 1000.0), 1)
+        except (tk.TclError, ValueError):
+            return 100.0
 
     def _role_chosen(self):
         role = dict((label, role) for role, label in self._roles()).get(self.role_box.get())
@@ -1876,12 +1961,12 @@ class MultiCamPage(Page):
 
     def add(self, path, role=None):
         path = str(Path(os.path.normpath(path)))
-        if any(path == known for known, _role in self.files):
+        if any(path == known for known, _role, _size in self.files):
             return
         if role is None:  # the next speaker without a camera, else everyone
-            taken = {r for _p, r in self.files} | {self.main_role.get()}
+            taken = {r for _p, r, _s in self.files} | {self.main_role.get()}
             role = next((r for r, _label in self._roles()[1:] if r not in taken), multicam.WIDE)
-        self.files.append([path, role])
+        self.files.append([path, role, multicam.FILL])
         self._show_roles()
         self.refresh_state()
         self.app.remember_soon()
@@ -1895,16 +1980,20 @@ class MultiCamPage(Page):
 
     def _set_cameras(self, lines):
         self.files = []
-        for line in lines:
-            path, _sep, role = str(line).rpartition("|")
+        for line in lines:  # "file|role|size"; earlier, "file|role"
+            path, role, size = (str(line).split("|") + ["", ""])[:3]
+            try:
+                size = multicam.FILL if size in ("", multicam.FILL) else float(size)
+            except ValueError:
+                size = multicam.FILL
             if path and Path(path).is_file():
-                self.files.append([path, role or multicam.WIDE])
+                self.files.append([path, role or multicam.WIDE, size])
         self._show_roles()
 
     def missing(self):
         self._show_roles()
         names = [label for role, label in self._roles()[1:]
-                 if role != self.main_role.get() and role not in {r for _p, r in self.files}]
+                 if role != self.main_role.get() and role not in {r for _p, r, _s in self.files}]
         self.cameras_note.configure(text=_("No camera shows {names}: while they speak the picture stays on the "
                                            "video at the top.").format(names=", ".join(names))
                                     if self.files and names else "")
@@ -1912,10 +2001,10 @@ class MultiCamPage(Page):
             return _("Run Transcribe first")
         if not self.files:
             return _("Add at least one camera file")
-        for path, _role in self.files:
+        for path, _role, _size in self.files:
             if not Path(path).is_file():
                 return _("{file} is not found").format(file=Path(path).name)
-        if all(role == self.main_role.get() for _path, role in self.files):
+        if all(role == self.main_role.get() for _path, role, _size in self.files):
             return _("Every camera shows the same as the video at the top")
         return ""
 
@@ -1923,8 +2012,9 @@ class MultiCamPage(Page):
         saved = self.app.transcript()
         main = self.main_role.get()
         return dict(video=self.app.video_path(), folder=self.app.output_folder(),
-                    cameras=[(Path(path), multicam.WIDE if role == multicam.WIDE else int(role))
-                             for path, role in self.files],
+                    cameras=[(Path(path), multicam.WIDE if role == multicam.WIDE else int(role),
+                              multicam.FILL if size == multicam.FILL else float(size) / 100)
+                             for path, role, size in self.files],
                     words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
                     main=multicam.WIDE if main == multicam.WIDE else int(main),
                     speakers_count=max(len(self._people()), 2), shortest=float(self.shortest.get()),

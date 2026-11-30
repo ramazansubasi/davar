@@ -139,19 +139,30 @@ class OnTheTimeline(unittest.TestCase):
         self.assertEqual(roughcut.fill_zoom(phone, info), 1.2167, "wider: enlarged until the height fills")
         self.assertEqual(roughcut.fill_zoom({**phone, "width": 1440, "height": 1080}, info), 1.3334, "narrower")
         self.assertEqual(roughcut.fill_zoom(same, info), 1)
-        self.assertEqual(roughcut.fill_zoom(upright, info), 1, "filling would cut away too much")
+        self.assertEqual(roughcut.fill_zoom(upright, info), 3.1605)
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             video, output = folder / "talk.mp4", folder / "talk_cut.fcpxml"
-            clips = [{"path": folder / "phone.mp4", "at": 0, "frames": 100, "source": 0.0, "camera": phone},
+            clips = [{"path": folder / "phone.mp4", "at": 0, "frames": 100, "source": 0.0, "camera": phone,
+                      "zoom": 1.2167},
                      {"path": folder / "close.mp4", "at": 200, "frames": 100, "source": 0.0, "camera": same}]
             roughcut.write_fcpxml(output, video, info, [(0, 2500)], overlays=clips)
             text = output.read_text(encoding="utf-8")
             self.assertEqual(text.count('<adjust-transform scale="1.2167 1.2167"/>'), 1)
             self.assertEqual(text.count('<adjust-conform type="fit"/>'), 1)
             back = roughcut.read_timeline(output, video, info)
-        self.assertEqual([o["path"].name for o in back["overlays"]], ["phone.mp4", "close.mp4"])
-        self.assertEqual(back["framings"], [roughcut.WIDE], "the camera's enlargement is not the video's framing")
+        self.assertEqual([(o["path"].name, o.get("zoom")) for o in back["overlays"]],
+                         [("phone.mp4", 1.2167), ("close.mp4", None)], "kept when the timeline is written again")
+        self.assertEqual(back["framings"], [roughcut.WIDE], "the main video is left as it is")
+
+    def test_each_camera_has_the_size_chosen_for_it(self):
+        info = {"width": 1280, "height": 720, "fps": Fraction(50), "frames": 50 * 60, "timecode": 0}
+        place = {"offset": 0.0, "speed": 1.0}
+        cameras = {"a": {"path": "phone.mp4", "info": info, "position": place, "zoom": 1.2167},
+                   "b": {"path": "close.mp4", "info": info, "position": place, "zoom": 1}}
+        clips = multicam.camera_clips([(0.0, 10.0, "a"), (10.0, 20.0, "b")], [(0, 2500)], 25.0, cameras)
+        self.assertEqual([c.get("zoom") for c in clips], [1.2167, None], "as it is: nothing written")
+
 
 
 if __name__ == "__main__":

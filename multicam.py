@@ -37,7 +37,8 @@ LEAD = 0.15  # seconds the cut comes before the speaker starts
 OPENING = 5.0  # seconds showing everyone at the start
 ENDING = 3.0  # and at the end
 REACTION = 2.5  # seconds on the listener's camera, every other look away from a long answer
-WIDE = "wide"  # the role of a camera that shows everyone
+WIDE = "wide"
+FILL = "fill"  # a camera's size: enlarged until its picture fills the frame  # the role of a camera that shows everyone
 
 
 def timeline_turns(turns, parts, fps):
@@ -212,7 +213,8 @@ def camera_clips(shots, parts, fps, cameras):
     """The overlays of the other cameras for write_fcpxml: each shot on one of them, cut at the
     joins of the timeline and kept to the time the camera was recording. `cameras` maps a camera
     to a dict with "path", "info" (its video_info) and "position" (as audio.find_position gives it), and
-    "role" (WIDE marks the clips of a camera that shows everyone, which vertical clips leave out)."""
+    "role" (WIDE marks the clips of a camera that shows everyone, which vertical clips leave out) and
+    "zoom" (how much its picture is enlarged on the timeline; 1 or none: as it is)."""
     clips, starts, position = [], [], 0.0
     for start, end in parts:
         starts.append(position)
@@ -241,7 +243,8 @@ def camera_clips(shots, parts, fps, cameras):
                           "source": (at / fps - place["offset"]) / place["speed"],
                           "camera": {"width": info["width"], "height": info["height"], "fps": info["fps"],
                                      "timecode": info.get("timecode", 0), "frames": info["frames"]},
-                          **({"wide": True} if found.get("role") == WIDE else {})})
+                          **({"wide": True} if found.get("role") == WIDE else {}),
+                          **({"zoom": found["zoom"]} if found.get("zoom", 1) != 1 else {})})
     return clips
 
 
@@ -271,8 +274,10 @@ def first_words(turns, words, count=8):
 
 def make(video, cameras, words, folder=None, language="tr", main=WIDE, speakers_count=2, shortest=SHORTEST,
          longest=LONGEST, rest=BREAK, names=(), reactions=True, progress=None):
-    """Put the other cameras on the timeline of the main video. `cameras` are (path, role) pairs, a
-    role being the number of the speaker it shows (0 for whoever speaks first) or WIDE; `main` is
+    """Put the other cameras on the timeline of the main video. `cameras` are (path, role) or (path,
+    role, size) entries, a role being the number of the speaker it shows (0 for whoever speaks first)
+    or WIDE, and a size FILL (enlarged until it fills the frame: the default) or how much the picture is
+    enlarged (1 shows the whole of it, fitted into the frame, as Resolve does); `main` is
     what the main video shows; `names` are the speakers' names, in the order they first speak. A
     camera whose sound cannot be matched is left out."""
     def step(percent, text):
@@ -300,16 +305,18 @@ def make(video, cameras, words, folder=None, language="tr", main=WIDE, speakers_
     step(5, _("Reading the sound of the main video"))
     samples = audio.read_audio(video)
     found, left_out = {}, []
-    for n, (path, role) in enumerate(cameras):
+    for n, (path, role, *size) in enumerate(cameras):
         step(10 + 40 * n // len(cameras), _("Finding where {name} belongs").format(name=Path(path).name))
         try:
             found[n] = {"path": Path(path), "role": role, "info": video_info(path), "position": sync(samples, path)}
+            size = size[0] if size else FILL
+            found[n]["zoom"] = roughcut.fill_zoom(found[n]["info"], info) if size == FILL else float(size)
         except DavarError as e:
             left_out.append(str(e))
     if not found:
         raise DavarError("\n".join(left_out))
     step(55, _("Listening for who speaks when"))
-    roles = [role for _path, role in cameras if role != WIDE] + ([main] if main != WIDE else [])
+    roles = [role for _path, role, *_size in cameras if role != WIDE] + ([main] if main != WIDE else [])
     count = max(speakers_count, 1 + max(roles, default=1))
     turns = speakers.who_speaks(video, words, count, language, shortest=REPLY)
     total = sum(end - start for start, end in parts) / fps
@@ -341,9 +348,10 @@ def report(r):
     lines = []
     for n, camera in r["cameras"].items():
         place = camera["position"]
-        lines.append(_("{name}: shows {role}; starts at {time} of the main video; on screen {seconds:.0f} s").format(
+        lines.append(_("{name}: shows {role}; starts at {time} of the main video; on screen {seconds:.0f} s; "
+                       "size {size:.1f}%").format(
             name=camera["path"].name, role=shows(camera["role"]), time=format_time(max(place["offset"], 0)),
-            seconds=r["on_camera"][n]))
+            seconds=r["on_camera"][n], size=100 * camera.get("zoom", 1)))
     for message in r["left_out"]:
         lines.append(_("Left out: {message}").format(message=message))
     for who, text in sorted(r["said"].items()):

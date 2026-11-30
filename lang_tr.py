@@ -797,6 +797,18 @@ TRANSLATIONS = {
     "Whoever speaks first": "İlk konuşan",
     "Whoever speaks second": "İkinci konuşan",
     "Speaker {n}": "{n}. konuşmacı",
+    "Fill the frame": "Kadrajı doldur",
+    "Size": "Büyüklük",
+    "For the chosen camera. A picture of another shape than the video at the top (a phone's, say) leaves bands "
+    "where that video shows through. Fill the frame enlarges it until none show, cutting off its edges. Untick it "
+    "to set the size yourself: 100% shows the whole picture. The video at the top is never changed.":
+        "Seçili kamera için. Üstteki videodan farklı oranda bir görüntü (örneğin bir telefonunki) kenarlarında "
+        "bant bırakır, oradan üstteki video görünür. Kadrajı doldur, bant kalmayana kadar onu büyütür; "
+        "kenarlarından kırpılır. Büyüklüğü kendin ayarlamak için işareti kaldır: %100 görüntünün tamamını "
+        "gösterir. Üstteki videoya hiç dokunulmaz.",
+    "fills the frame ({size:.1f}%)": "kadrajı dolduruyor (%{size:.1f})",
+    "fills the frame": "kadrajı dolduruyor",
+    "size {size:.1f}%": "büyüklük %{size:.1f}",
     "Shots": "Planlar",
     "A reply shorter than a second and a half does not cut. The first five seconds and the last three show "
     "everyone, and so does an exchange too quick for its shots.":
@@ -829,8 +841,9 @@ TRANSLATIONS = {
     "Finding where {name} belongs": "{name} dosyasının yeri bulunuyor",
     "everyone": "herkes",
     "speaker {n}": "{n}. konuşmacı",
-    "{name}: shows {role}; starts at {time} of the main video; on screen {seconds:.0f} s":
-        "{name}: gösterdiği {role}; ana videonun {time} anında başlıyor; {seconds:.0f} sn ekranda",
+    "{name}: shows {role}; starts at {time} of the main video; on screen {seconds:.0f} s; size {size:.1f}%":
+        "{name}: gösterdiği {role}; ana videonun {time} anında başlıyor; {seconds:.0f} sn ekranda; "
+        "büyüklük %{size:.1f}",
     "Left out: {message}": "Dışarıda kaldı: {message}",
     "{who} begins: “{text} …”": "İlk sözleri ({who}): “{text} …”",
     "Edit         : {shots} shots; the main video is on screen for {share:.0f}% of the time":
