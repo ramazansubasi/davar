@@ -139,11 +139,11 @@ QTextEdit#log {{ background: {FIELD}; border: 1px solid {CARD_BORDER}; border-ra
     font-family: "{MONO}"; font-size: 9pt; }}
 
 /* --- lists in the windows that open over the main one --- */
-QTableWidget {{ background: {CARD}; alternate-background-color: #171B22; border: 1px solid {CARD_BORDER};
-    border-radius: 10px; gridline-color: transparent; selection-background-color: {RED_TINT};
+QTableWidget {{ background: {CARD}; alternate-background-color: #171B22; border: none;
+    border-radius: 10px; gridline-color: transparent; selection-background-color: #2A1A1F;
     selection-color: white; }}
 QTableWidget::item {{ padding: 0 8px; border-bottom: 1px solid {CARD_BORDER}; }}
-QTableWidget::item:selected {{ background: {RED_TINT}; color: white; }}
+QTableWidget::item:selected {{ background: #2A1A1F; color: white; }}
 QHeaderView {{ background: transparent; }}
 QHeaderView::section {{ background: {CARD}; color: {MUTED}; border: none; border-bottom: 1px solid {BORDER};
     padding: 8px; font-size: 8.5pt; font-weight: 600; }}

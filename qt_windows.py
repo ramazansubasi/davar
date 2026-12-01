@@ -23,7 +23,8 @@ import gui_logic  # noqa: E402
 import roughcut  # noqa: E402
 import transcript  # noqa: E402
 from common import SAMPLE_RATE, DavarError, format_time, run, video_info  # noqa: E402
-from gui_logic import ACCENT, AMBER, CUT, MUTED, TEXT  # noqa: E402
+import qt_theme  # noqa: E402
+from qt_theme import ACCENT, AMBER, CUT, MUTED, TEXT  # noqa: E402
 from i18n import _  # noqa: E402
 
 try:
@@ -68,6 +69,22 @@ class Player:
             winsound.PlaySound(None, winsound.SND_PURGE)
 
 
+def tidy(table):
+    """The look of a list: roomy rows, no grid, the heading on the left."""
+    table.setShowGrid(False)
+    table.setFocusPolicy(Qt.StrongFocus)
+    table.verticalHeader().setDefaultSectionSize(34)
+    table.horizontalHeader().setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+    table.horizontalHeader().setHighlightSections(False)
+    return table
+
+
+def plain(button):
+    """Cancel and the like: a quiet button."""
+    button.setObjectName("ghost")
+    return button
+
+
 def heading(text, name):
     widget = QLabel(text)
     widget.setObjectName(name)
@@ -95,13 +112,15 @@ class TranscriptWindow(QDialog):
         self.setObjectName("dialog")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(10)
         layout.addWidget(heading(_("Edit the text"), "title"))
         layout.addWidget(heading(_("Select a line, correct it in the box below and press Enter: the correction "
                                    "is applied and the next line is selected. Saving also rewrites the subtitle "
                                    "and text files."), "muted"))
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels([_("Time"), _("Text")])
+        tidy(self.table)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.verticalHeader().setVisible(False)
@@ -118,14 +137,16 @@ class TranscriptWindow(QDialog):
         layout.addWidget(self.entry)
         row = QHBoxLayout()
         for text, command in ((_("Listen"), self._listen), (_("Apply and next (Enter)"), self._apply)):
-            button = QPushButton(text)
+            button = QPushButton((" " + text) if text == _("Listen") else text)
+            if text == _("Listen"):
+                button.setIcon(qt_theme.icon("volume-high", TEXT, 16))
             button.setAutoDefault(False)
             button.clicked.connect(command)
             row.addWidget(button)
         self.status = QLabel("")
         row.addSpacing(14)
         row.addWidget(self.status, 1)
-        cancel = QPushButton(_("Cancel"))
+        cancel = plain(QPushButton(_("Cancel")))
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
         save = QPushButton(_("Save"))
@@ -294,7 +315,8 @@ class ReviewWindow(QDialog):
         self.setObjectName("dialog")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(10)
         layout.addWidget(heading(_("Review the cut candidates"), "title"))
         layout.addWidget(heading(
             _("Ticked ones will be cut. Double-click a row: listen. Click the first column "
@@ -317,6 +339,7 @@ class ReviewWindow(QDialog):
         self.table = QTableWidget(0, self.COLUMNS)
         self.table.setHorizontalHeaderLabels([_("Cut"), _("Time"), _("Length"), _("Kind"), _("Confidence"),
                                               _("Context")])
+        tidy(self.table)
         header = self.table.horizontalHeader()
         for column in range(self.COLUMNS - 1):
             header.setSectionResizeMode(column, QHeaderView.ResizeToContents)
@@ -340,12 +363,14 @@ class ReviewWindow(QDialog):
                               (_("Tick all"), lambda: self._set_all(True)),
                               (_("Tick none"), lambda: self._set_all(False)),
                               (_("Back to suggested"), lambda: self._set_all(None))):
-            button = QPushButton(text)
+            button = QPushButton((" " + text) if text == _("Listen") else text)
+            if text == _("Listen"):
+                button.setIcon(qt_theme.icon("volume-high", TEXT, 16))
             button.setAutoDefault(False)
             button.clicked.connect(command)
             row.addWidget(button)
         row.addStretch(1)
-        cancel = QPushButton(_("Cancel"))
+        cancel = plain(QPushButton(_("Cancel")))
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
         apply = QPushButton(_("Apply"))
