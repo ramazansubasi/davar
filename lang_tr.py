@@ -314,12 +314,12 @@ TRANSLATIONS = {
     "Dictionary: teach a word that is always misspelt once, then it fixes itself":
         "Sözlük: hep yanlış yazılan kelimeler bir kez öğretilir, sonra kendiliğinden düzelir",
     "Transcription": "Yazıya dökme",
-    "Runs on your computer; nothing is sent to the internet. With small it takes about a "
-    "third of the length of the video, with large-v3-turbo about as long as the video; "
-    "the model is downloaded on first use.":
-        "Bilgisayarında çalışır, internete bir şey gönderilmez. small ile videonun süresinin "
-        "üçte biri, large-v3-turbo ile yaklaşık videonun süresi kadar zaman alır; ilk kullanımda "
-        "model indirilir.",
+    "Runs on your computer; nothing is sent to the internet. On the processor small takes about a third of "
+    "the length of the video and large-v3-turbo about as long as the video; on an NVIDIA graphics card several "
+    "times less. The model is downloaded on first use.":
+        "Bilgisayarında çalışır, internete bir şey gönderilmez. İşlemcide small videonun süresinin yaklaşık "
+        "üçte biri, large-v3-turbo yaklaşık videonun süresi kadar zaman alır; NVIDIA ekran kartında birkaç kat "
+        "daha az. Model ilk kullanımda indirilir.",
     "Speech language": "Konuşma dili",
     "language code of the speech: tr, en, de …": "konuşmanın dil kodu: tr, en, de …",
     "Accuracy": "Doğruluk",
