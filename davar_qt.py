@@ -72,12 +72,11 @@ QLabel#cardTitle, QCheckBox#cardTitle {{ color: white; font-size: 11pt; font-wei
 QLabel#cardMuted {{ color: {MUTED}; font-size: 9pt; }}
 QCheckBox:disabled, QLabel:disabled {{ color: {MUTED}; }}
 QCheckBox {{ spacing: 8px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; background: {FIELD}; border: 1px solid #4A5568; border-radius: 4px; }}
-QCheckBox::indicator:hover {{ border-color: {RED}; }}
-QCheckBox::indicator:checked {{ background: {RED}; border-color: {RED}; image: url("{ICONS}/check.svg"); }}
-QCheckBox::indicator:checked:hover {{ background: {RED_DARK}; border-color: {RED_DARK}; }}
-QCheckBox::indicator:disabled {{ background: {CARD}; border-color: {BORDER}; }}
-QCheckBox::indicator:checked:disabled {{ background: #3A2327; border-color: #3A2327; image: url("{ICONS}/check-disabled.svg"); }}
+QCheckBox::indicator {{ width: 16px; height: 16px; background: transparent; border: 1px solid #3A4456; border-radius: 3px; }}
+QCheckBox::indicator:hover {{ border-color: #6B7689; }}
+QCheckBox::indicator:checked {{ image: url("{ICONS}/check.svg"); }}
+QCheckBox::indicator:disabled {{ border-color: {BORDER}; }}
+QCheckBox::indicator:checked:disabled {{ image: url("{ICONS}/check-disabled.svg"); }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QListWidget#files {{
     background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px;
     selection-background-color: #36415A; }}
