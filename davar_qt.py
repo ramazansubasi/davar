@@ -55,6 +55,7 @@ from i18n import _  # noqa: E402
 from qt_settings import Held, bind, bind_choice  # noqa: E402
 from qt_windows import Player, ReviewWindow, TranscriptWindow  # noqa: E402
 
+ICONS = (Path(__file__).resolve().parent / "icons").as_posix()  # the tick drawn in ticked boxes
 REMEMBER_AFTER = 600  # ms: settings are written once the changes stop for this long
 
 STYLE = f"""
@@ -70,8 +71,13 @@ QLabel#muted {{ color: {MUTED}; }}
 QLabel#cardTitle, QCheckBox#cardTitle {{ color: white; font-size: 11pt; font-weight: 600; }}
 QLabel#cardMuted {{ color: {MUTED}; font-size: 9pt; }}
 QCheckBox:disabled, QLabel:disabled {{ color: {MUTED}; }}
-QCheckBox::indicator {{ width: 14px; height: 14px; background: {FIELD}; border: 1px solid {BORDER}; }}
-QCheckBox::indicator:checked {{ background: {RED}; border-color: {RED}; }}
+QCheckBox {{ spacing: 8px; }}
+QCheckBox::indicator {{ width: 16px; height: 16px; background: {FIELD}; border: 1px solid #4A5568; border-radius: 4px; }}
+QCheckBox::indicator:hover {{ border-color: {RED}; }}
+QCheckBox::indicator:checked {{ background: {RED}; border-color: {RED}; image: url("{ICONS}/check.svg"); }}
+QCheckBox::indicator:checked:hover {{ background: {RED_DARK}; border-color: {RED_DARK}; }}
+QCheckBox::indicator:disabled {{ background: {CARD}; border-color: {BORDER}; }}
+QCheckBox::indicator:checked:disabled {{ background: #3A2327; border-color: #3A2327; image: url("{ICONS}/check-disabled.svg"); }}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QListWidget#files {{
     background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px;
     selection-background-color: #36415A; }}
