@@ -240,6 +240,7 @@ TRANSLATIONS = {
     "Leave empty to write the outputs next to the video": "Boş bırakırsan çıktılar videonun yanına yazılır",
     "PROCESS": "İŞLEM",
     "LOG": "KAYIT",
+    "Show the explanations": "Açıklamaları göster",
     "WORKFLOW": "İŞ AKIŞI",
     "Start": "Başlat",
     "Back to defaults": "Varsayılanlara dön",

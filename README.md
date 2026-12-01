@@ -40,6 +40,7 @@ You need:
 - **numpy** and **Pillow**
 - **faster-whisper** (for Transcribe and automatic subtitles)
 - **OpenCV** (`opencv-python`, for locking the frame in Picture)
+- **PySide6** (the window, on Qt)
 
 ```bash
 pip install -r requirements.txt
@@ -56,6 +57,8 @@ winget install Gyan.FFmpeg
 ### With the window
 
 Double-click `Davar.bat`. Choose the video (and an output folder if you like) at the top, pick a workflow on the left, tick the settings and press **Start**. Progress and results appear in the log at the bottom. Dropping a video onto `Davar.bat` opens the window with that video selected.
+
+The window is built on Qt (PySide6). The earlier one, built on Tk, is kept for a while: `Davar-Tk.bat` opens it, with the same settings.
 
 **Settings are remembered.** Nothing has to be entered twice, and there is nothing to save or open:
 
@@ -332,7 +335,7 @@ The computational parts (silence and hesitation detection, candidate selection, 
 python -m unittest discover tests
 ```
 
-**Adding a workflow.** In `davar_gui.pyw` write a class derived from `Page` and add it to the `PAGES` list; the video and output folder pickers, the Start button, the progress bar and the log come for free. List the names of its settings in `general` (remembered as last used) or `per_video` (remembered with the video) and they are kept between sessions; see `memory.py`.
+**Adding a workflow.** In `gui_logic.py` write a class derived from `Work` (its name, `key`, `run` and `result_text`) and add it to `WORKS`; this part needs no window and can be tested on its own. Then in `davar_gui.pyw` write a page derived from it and from `Page` (`build`, `missing`, `read_settings`) and add it to the `PAGES` list; the video and output folder pickers, the Start button, the progress bar and the log come for free. List the names of its settings in `general` (remembered as last used) or `per_video` (remembered with the video) and they are kept between sessions; see `gui_logic.Remembering` and `memory.py`.
 
 **Adding a language.** Source strings are English. Create `lang_<code>.py` with a `TRANSLATIONS` dict (see `lang_tr.py`) and add the language to `LANGUAGES` in `i18n.py`. A test fails if a string used in the code has no Turkish translation.
 

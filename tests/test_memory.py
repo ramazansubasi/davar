@@ -2,6 +2,7 @@
 no window is opened."""
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import i18n  # noqa: E402
 import memory  # noqa: E402
+
+
+def at(*parts):
+    """A full path from the root of the drive the tests run on, so it is read the same way on every system:
+    at("shoot", "talk.mp4") is C:\\shoot\\talk.mp4 on Windows and /shoot/talk.mp4 on Linux."""
+    return str(Path(os.path.abspath(os.sep), *parts))
 
 
 class StoredValues(unittest.TestCase):
@@ -36,11 +43,11 @@ class StoredValues(unittest.TestCase):
 class PerVideo(unittest.TestCase):
     def test_each_video_gets_its_own_values_back(self):
         settings = {}
-        memory.store_video(settings, r"E:\shoot\talk.mp4", {"rough_cut.keep_from": "0:07.4"})
-        memory.store_video(settings, r"E:\shoot\other.mp4", {"rough_cut.keep_from": "1:30"})
-        self.assertEqual(memory.video_values(settings, r"E:\shoot\talk.mp4"), {"rough_cut.keep_from": "0:07.4"})
-        self.assertEqual(memory.video_values(settings, r"E:\shoot\other.mp4"), {"rough_cut.keep_from": "1:30"})
-        self.assertIsNone(memory.video_values(settings, r"E:\shoot\new.mp4"), "nothing is known about a new video")
+        memory.store_video(settings, at("shoot", "talk.mp4"), {"rough_cut.keep_from": "0:07.4"})
+        memory.store_video(settings, at("shoot", "other.mp4"), {"rough_cut.keep_from": "1:30"})
+        self.assertEqual(memory.video_values(settings, at("shoot", "talk.mp4")), {"rough_cut.keep_from": "0:07.4"})
+        self.assertEqual(memory.video_values(settings, at("shoot", "other.mp4")), {"rough_cut.keep_from": "1:30"})
+        self.assertIsNone(memory.video_values(settings, at("shoot", "new.mp4")), "nothing is known about a new video")
 
     def test_a_later_store_adds_to_what_is_kept(self):
         settings = {}
@@ -51,26 +58,26 @@ class PerVideo(unittest.TestCase):
 
     def test_a_video_made_by_davar_starts_with_the_values_of_its_source(self):
         settings = {}
-        memory.store_video(settings, r"E:\shoot\talk.mp4",
-                           {"rough_cut.keep_from": "0:07.4", "audio.clips": [r"E:\shoot\lav.wav"]})
-        self.assertEqual(memory.video_values(settings, r"E:\shoot\talk_picture.mp4"), {"rough_cut.keep_from": "0:07.4"},
+        memory.store_video(settings, at("shoot", "talk.mp4"),
+                           {"rough_cut.keep_from": "0:07.4", "audio.clips": [at("shoot", "lav.wav")]})
+        self.assertEqual(memory.video_values(settings, at("shoot", "talk_picture.mp4")), {"rough_cut.keep_from": "0:07.4"},
                          "the trim times carry over; the separate audio is already in the new video")
-        self.assertEqual(memory.video_values(settings, r"E:\shoot\talk_audio_picture.mp4"),
+        self.assertEqual(memory.video_values(settings, at("shoot", "talk_audio_picture.mp4")),
                          {"rough_cut.keep_from": "0:07.4"})
-        self.assertIsNone(memory.video_values(settings, r"E:\elsewhere\talk_picture.mp4"), "another folder: another video")
-        self.assertIsNone(memory.video_values(settings, r"E:\shoot\talk_final.mp4"), "not a name Davar gives")
+        self.assertIsNone(memory.video_values(settings, at("elsewhere", "talk_picture.mp4")), "another folder: another video")
+        self.assertIsNone(memory.video_values(settings, at("shoot", "talk_final.mp4")), "not a name Davar gives")
 
     def test_the_source_is_also_found_from_the_output_folder(self):
         settings = {}
-        memory.store_video(settings, r"E:\camera\talk.mp4", {"folder": r"E:\work", "rough_cut.keep_to": "51:16"})
-        found = memory.video_values(settings, r"E:\work\talk_picture.mp4")
+        memory.store_video(settings, at("camera", "talk.mp4"), {"folder": at("work"), "rough_cut.keep_to": "51:16"})
+        found = memory.video_values(settings, at("work", "talk_picture.mp4"))
         self.assertEqual(found["rough_cut.keep_to"], "51:16")
 
     def test_own_values_come_before_those_of_the_source(self):
         settings = {}
-        memory.store_video(settings, r"E:\shoot\talk.mp4", {"rough_cut.keep_from": "0:07"})
-        memory.store_video(settings, r"E:\shoot\talk_picture.mp4", {"rough_cut.keep_from": "0:10"})
-        self.assertEqual(memory.video_values(settings, r"E:\shoot\talk_picture.mp4"), {"rough_cut.keep_from": "0:10"})
+        memory.store_video(settings, at("shoot", "talk.mp4"), {"rough_cut.keep_from": "0:07"})
+        memory.store_video(settings, at("shoot", "talk_picture.mp4"), {"rough_cut.keep_from": "0:10"})
+        self.assertEqual(memory.video_values(settings, at("shoot", "talk_picture.mp4")), {"rough_cut.keep_from": "0:10"})
 
     def test_source_names(self):
         self.assertEqual(memory.sources("talk_audio_picture"), ["talk_audio", "talk"])
