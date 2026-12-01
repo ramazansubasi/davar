@@ -126,6 +126,13 @@ class Window(QtTest):
         self.assertEqual(window.pages[window.shown].key, "audio", "a first start opens on Audio")
         self.assertIn("Davar is ready", window.log_text())
 
+    def test_each_page_is_its_workflow_from_gui_logic(self):
+        """The names, keys and work are shared with the Tk interface; the menu has the same order."""
+        import gui_logic
+        self.assertEqual(len(davar_qt.PAGES), len(gui_logic.WORKS))
+        for page, work in zip(davar_qt.PAGES, gui_logic.WORKS):
+            self.assertTrue(issubclass(page, work), page.__name__)
+
     def test_start_waits_for_a_video(self):
         window = self.window()
         picture = self.page(window, "picture")
@@ -155,7 +162,7 @@ class Window(QtTest):
         clip.write_bytes(b"")
         audio.add(clip)
         audio.normalize.set(False)
-        audio._back_to_defaults()
+        audio.back_to_defaults()
         self.assertTrue(audio.normalize.get())
         self.assertEqual(audio.clips.get(), [str(clip)])
 
@@ -264,7 +271,7 @@ class Jobs(QtTest):
         made.write_bytes(b"")
         self.run_job(window, page, lambda settings, progress: {"output": made})
         self.assertEqual(window.video.text(), str(made))
-        self.assertEqual(window.owner, str(made))
+        self.assertEqual(window.memory.owner, str(made))
 
 
 if __name__ == "__main__":

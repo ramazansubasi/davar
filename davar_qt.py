@@ -4,16 +4,18 @@ The Qt interface is being built next to the Tk one (davar_gui.pyw), page by page
 page is here, the ones not yet moved say so and Davar.bat still opens the Tk interface.
 Started with:  pythonw davar_qt.py [video]
 
-To add a workflow: write a class derived from Page (build, missing, read_settings, run,
-result_text) and add it to PAGES. Make each remembered setting with `self.setting(name, widget)`
-(see qt_settings.py) and name it in `general` or `per_video`; it is then remembered between
-sessions (see memory.py) just as in the Tk interface, in the same settings file.
+What needs no window is shared with the Tk interface in gui_logic.py: each page derives from
+its workflow there (AudioWork ...), which holds the name, the settings remembered, the work
+and its report, and the remembering of settings is gui_logic.Remembering. A page here adds its
+widgets (build), what stops it from starting (missing), the settings it hands to the work
+(read_settings) and what happens once it is done (finish). Make each remembered setting with
+`self.setting(name, widget)` (see qt_settings.py); settings are remembered in the same file and
+under the same keys as in the Tk interface.
 
 Nothing here makes a QApplication on import, so the tests can load the module without a screen.
 """
 
 import html
-import json
 import os
 import subprocess
 import sys
@@ -29,28 +31,16 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, 
                                QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
                                QTextEdit, QVBoxLayout, QWidget)
 
-import audio  # noqa: E402
 import dictionary  # noqa: E402
+import gui_logic  # noqa: E402
 import i18n  # noqa: E402
-import memory  # noqa: E402
-import picture  # noqa: E402
 import transcript  # noqa: E402
 from common import VERSION, DavarError  # noqa: E402
-from i18n import N_, _  # noqa: E402
+from gui_logic import (ACCENT, BACKGROUND, BORDER, CARD, FIELD, MUTED, PANEL, RED, RED_DARK,  # noqa: E402
+                       SPEECH_LANGUAGES, TEXT, WINDOW)
+from i18n import _  # noqa: E402
 from qt_settings import Held, bind  # noqa: E402
 
-BACKGROUND = "#0F131A"
-PANEL = "#161B24"
-CARD = "#1C2330"
-BORDER = "#2A3342"
-FIELD = "#0F131A"
-TEXT = "#E8ECF2"
-MUTED = "#8C97A8"
-RED = "#E30613"
-RED_DARK = "#B80510"
-ACCENT = "#FF7880"
-SPEECH_LANGUAGES = ["tr", "en", "de", "fr", "es", "it", "pt", "nl", "ru", "ar"]
-WINDOW = (1180, 900)  # the size the window opens at when the screen has room for it
 REMEMBER_AFTER = 600  # ms: settings are written once the changes stop for this long
 
 STYLE = f"""
@@ -95,8 +85,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 
 def media_types():
     """The file types offered when choosing a video, as a Qt file dialog filter."""
-    return (_("Video and audio files") + " (*.mp4 *.mov *.mkv *.avi *.mts *.m4v *.webm *.wav *.mp3);;"
-            + _("All files") + " (*.*)")
+    return ";;".join(f"{name} ({patterns})" for name, patterns in gui_logic.media_types())
 
 
 def label(text, name=None, wrap=False):
@@ -117,18 +106,10 @@ def frame(name, vertical=True, margins=(0, 0, 0, 0), spacing=6):
     return holder, layout
 
 
-class Page(QFrame):
+class Page(gui_logic.Work, QFrame):
     """One workflow's page. The video, output folder, progress bar and log are shared
-    (they sit at the top and bottom of the window); a page holds only its own settings."""
-
-    name = ""  # shown in the menu
-    description = ""
-    ready = True  # False for a workflow that has not been moved to this interface yet
-    needs_video = True  # False if it can also run without a selected video
-    numbered = True  # False for a page shown without a number in the menu
-    key = ""  # the page's name in the settings file
-    general = ()  # settings remembered as last used, whatever the video
-    per_video = ()  # settings remembered with the video they were entered for
+    (they sit at the top and bottom of the window); a page holds only its own settings.
+    A page class names its workflow first: class AudioPage(gui_logic.AudioWork, Page)."""
 
     def __init__(self, app, number):
         super().__init__()
@@ -148,7 +129,7 @@ class Page(QFrame):
         if self.ready:  # the button sits at the top so it stays visible however long the settings grow
             if self.general:
                 defaults = QPushButton(_("Back to defaults"))
-                defaults.clicked.connect(self._back_to_defaults)
+                defaults.clicked.connect(self.back_to_defaults)
                 top.addWidget(defaults, 0, Qt.AlignTop)
             self.start_button = QPushButton(_("Start"))
             self.start_button.setObjectName("main")
@@ -172,7 +153,8 @@ class Page(QFrame):
 
         self.build(self.body)
         self.body.addStretch(1)
-        self.initial = self.values(self.general + self.per_video)  # what a fresh page shows
+        self.take_initial()  # what a fresh page shows
+        self.built = True
         for name in self.initial:
             getattr(self, name).on_change(self.app.remember_soon)
 
@@ -188,12 +170,6 @@ class Page(QFrame):
         """Return the settings as a dict; raise ValueError for an invalid value."""
         return {}
 
-    def run(self, settings, progress):
-        """Do the work (called in the background); return a dict that contains "output"."""
-
-    def result_text(self, result):
-        return ""
-
     def finish(self, result):
         """Called in the main window when the work is done; may ask the user something and
         change the result. Returning None means the work was cancelled."""
@@ -206,19 +182,6 @@ class Page(QFrame):
         bound.on_change(self.refresh_state)
         setattr(self, name, bound)
         return widget
-
-    def values(self, names):
-        return {name: getattr(self, name).get() for name in names}
-
-    def set_values(self, values):
-        for name, value in values.items():
-            getattr(self, name).set(value)
-        self.refresh_state()
-
-    def _back_to_defaults(self):
-        """The settings shared by every video go back to what Davar starts with. What belongs to
-        the video (trim times and the like) stays."""
-        self.set_values({name: self.initial[name] for name in self.general})
 
     # --- shared pieces ---------------------------------------------------------
     def card(self, body, title, description="", toggle=None):
@@ -281,7 +244,7 @@ class Page(QFrame):
         return widget
 
     def refresh_state(self):
-        if not self.ready or not hasattr(self, "initial"):  # not while it is being built
+        if not self.ready or not getattr(self, "built", False):  # not while it is being built
             return
         if self.app.busy:
             self.start_button.setEnabled(False)
@@ -304,15 +267,7 @@ class Page(QFrame):
         self.app.start_job(self, settings)
 
 
-class AudioPage(Page):
-    name = N_("Audio")
-    description = N_("Puts separately recorded audio in its place in the video and sets the loudness. "
-                     "The picture is not re-encoded; the result is written as a new video and the next "
-                     "steps continue with it.")
-    key = "audio"
-    general = ("normalize", "balance", "denoise")
-    per_video = ("clips",)
-
+class AudioPage(gui_logic.AudioWork, Page):
     def build(self, body):
         self.files = []
         self.clips = Held(lambda: [str(path) for path in self.files], self._set_files)
@@ -393,27 +348,15 @@ class AudioPage(Page):
         return dict(video=self.app.video_path(), clips=list(self.files), folder=self.app.output_folder(),
                     normalize=self.normalize.get(), balance=self.balance.get(), denoise=self.denoise.get())
 
-    def run(self, settings, progress):
-        return audio.process(progress=progress, **settings)
 
     def finish(self, result):
         self.app.continue_with(result["output"])  # the next steps should work on the new video
         self.clips.set([])  # they are in the new video now
         return result
 
-    def result_text(self, result):
-        return (audio.report(result) + "\n"
-                + _("The video field now points to this new file; the next steps work on it."))
 
 
-class PicturePage(Page):
-    name = N_("Picture")
-    description = N_("Reframes the video to 16:9 and holds a tripod shot still. The picture is re-encoded and "
-                     "written as a new video; the audio is not touched, so a transcript already made stays "
-                     "valid. The next steps continue with the new video.")
-    key = "picture"
-    general = ("reframe", "position", "lock")
-
+class PicturePage(gui_logic.PictureWork, Page):
     def build(self, body):
         g = self.card(body, _("Reframe to 16:9"),
                       _("Cuts the sides of a picture wider than 16:9 (most phones), or the top and bottom of "
@@ -445,25 +388,14 @@ class PicturePage(Page):
                     aspect="16:9" if self.reframe.get() else None, position=float(self.position.get()),
                     lock=self.lock.get())
 
-    def run(self, settings, progress):
-        return picture.process(progress=progress, **settings)
 
     def finish(self, result):
         self.app.continue_with(result["output"])  # the next steps should work on the new video
         return result
 
-    def result_text(self, result):
-        return (picture.report(result) + "\n"
-                + _("The video field now points to this new file; the next steps work on it."))
 
 
-class TranscribePage(Page):
-    name = N_("Transcribe")
-    description = N_("Transcribes the speech once, word by word with timing, and saves it next to the "
-                     "video. The later workflows use this; the same video is not transcribed again.")
-    key = "transcribe"
-    general = ("srt", "text", "model", "use_card")  # the speech language is kept apart: other pages read it too
-
+class TranscribePage(gui_logic.TranscribeWork, Page):
     def build(self, body):
         g = self.card(body, _("Status"))
         self.saved_status = label("", wrap=True)
@@ -551,97 +483,55 @@ class TranscribePage(Page):
                     text=self.text.get(), model=self.model.get(), language=language, force=self.force.get(),
                     use_card=self.use_card.get())  # the same choice holds for the subtitles of Social Clips
 
-    def run(self, settings, progress):
-        return transcript.transcribe(progress=progress, **settings)
 
-    def result_text(self, result):
-        return transcript.report(result)
 
 
 class NotMoved(Page):
     """A workflow that works in the Tk interface but has not been moved here yet. Its settings
-    are left alone in the settings file, so nothing entered there is lost."""
+    are left alone in the settings file, so nothing entered there is lost.
+    Named before its workflow: class RoughCutPage(NotMoved, gui_logic.RoughCutWork)."""
 
     ready = False
+    general = per_video = ()  # none made here
 
     def build(self, body):
         self.card(body, _("Not moved yet"), _("Not moved to this interface yet: open Davar.bat to use it."))
 
 
-class FullProcessPage(NotMoved):
-    name = N_("Full Process")
-    description = N_("Runs the workflows you tick one after the other, unattended: choose the video, press Start "
-                     "and come back to the timeline, the texts, the titles and the clips. Each step uses the "
-                     "settings on its own page, so set them there once.")
-    key = "full"
-    numbered = False
+class FullProcessPage(NotMoved, gui_logic.FullProcessWork):
+    pass
 
 
-class RoughCutPage(NotMoved):
-    name = N_("Rough Cut")
-    description = N_("Finds silences, “uh / um” hesitations and the filler words you choose, and prepares "
-                     "a trimmed timeline for DaVinci Resolve. The original video is not touched. "
-                     "In Resolve: File → Import → Timeline…")
-    key = "rough_cut"
+class RoughCutPage(NotMoved, gui_logic.RoughCutWork):
+    pass
 
 
-class MultiCamPage(NotMoved):
-    name = N_("Multicam Edit")
-    description = N_("For a programme filmed with several cameras: cuts to the camera of whoever is speaking, "
-                     "and back to the wide shot now and then. The other cameras' files are matched to the video "
-                     "by their sound and placed on the Rough Cut timeline, picture only, above the video.")
-    key = "multicam"
+class MultiCamPage(NotMoved, gui_logic.MultiCamWork):
+    pass
 
 
-class ContentAnalysisPage(NotMoved):
-    name = N_("Content Analysis")
-    description = N_("Has an AI write the YouTube texts: title suggestions, a description with chapters, tags, "
-                     "a summary and social clip candidates. No key and no fee: Claude Code or Codex, when one is "
-                     "installed, is asked straight away with your own Claude or ChatGPT subscription; otherwise "
-                     "you paste Davar's prompt into an AI chat and its answer back here.")
-    key = "content"
+class ContentAnalysisPage(NotMoved, gui_logic.ContentAnalysisWork):
+    pass
 
 
-class TitlesPage(NotMoved):
-    name = N_("Titles")
-    description = N_("Makes lower thirds: a speaker's name and title, and the topic being talked about. "
-                     "Ready videos with a transparent background and a soft entrance and exit; Davar puts "
-                     "them on the timeline, or drag them onto the track above the video in Resolve.")
-    key = "titles"
+class TitlesPage(NotMoved, gui_logic.TitlesWork):
+    pass
 
 
-class VisualAssetsPage(NotMoved):
-    name = N_("Visual Assets")
-    description = N_("Cuts in pictures where the talk names something that can be shown: an AI lists the places, "
-                     "people, documents and events named, you put a picture for each in a folder, and Davar places "
-                     "them full screen with a slow zoom on the Rough Cut timeline, below the titles.")
-    key = "visuals"
+class VisualAssetsPage(NotMoved, gui_logic.VisualAssetsWork):
+    pass
 
 
-class SocialClipsPage(NotMoved):
-    name = N_("Social Clips")
-    description = N_("Cuts the range you choose from a landscape video into a vertical (9:16) Reels / Shorts "
-                     "video. Puts the speaker's frame over a blurred background and adds a headline, "
-                     "subtitles and an intro cover.")
-    key = "social_clips"
+class SocialClipsPage(NotMoved, gui_logic.SocialClipsWork):
+    pass
 
 
-class PublishPage(NotMoved):
-    name = N_("Publish")
-    description = N_("Draws the YouTube thumbnail on a good frame of the video and writes what is pasted into "
-                     "YouTube Studio into one sheet: the title, the description with its chapters, the tags and "
-                     "the subtitle file, checked against YouTube's limits. The texts are those of Content Analysis.")
-    key = "publish"
+class PublishPage(NotMoved, gui_logic.PublishWork):
+    pass
 
 
 PAGES = [FullProcessPage, AudioPage, PicturePage, TranscribePage, RoughCutPage, MultiCamPage, ContentAnalysisPage,
          TitlesPage, VisualAssetsPage, SocialClipsPage, PublishPage]
-
-
-def page_number(page_class):
-    """The number of a workflow in the menu, or None for a page shown without one."""
-    numbered = [p for p in PAGES if p.numbered]
-    return numbered.index(page_class) + 1 if page_class.numbered else None
 
 
 class Job(QObject):
@@ -665,10 +555,11 @@ class App(QMainWindow):
         self.busy = False
         self.job_page = None
         self.last_output = None
-        self.owner = None  # the video whose own settings (trim times ...) are on screen
-        self.restoring = True  # while settings are being put back nothing is written
-        self._inherit = False
         self.pages = []
+        # the output folder belongs to the video; asked for through the field of the moment,
+        # as the fields are made again when the language changes
+        self.memory = gui_logic.Remembering(Held(lambda: self.folder.text(), lambda v: self.folder.setText(v)),
+                                            lambda: self.pages[self.shown].key)
         self._pending = QTimer(self)
         self._pending.setSingleShot(True)
         self._pending.timeout.connect(self._remember)
@@ -678,11 +569,7 @@ class App(QMainWindow):
         self.job.failed.connect(self._failed)
         self.card_found.connect(self._tell_card)
         last = i18n.load_settings()
-        keys = [p.key for p in PAGES]
-        page = last.get("last_page")  # the key of the page; a number from before the Full Process page
-        if type(page) is int and 0 <= page < len(PAGES) - 1:
-            page = keys[page + 1]
-        self.shown = keys.index(page) if page in keys else keys.index("audio")
+        self.shown = gui_logic.start_page(last, [p.key for p in PAGES])
         self._build()
         start = last.get("last_video")
         if len(argv) > 1 and Path(argv[1]).is_file():  # a file dropped onto the launcher
@@ -694,7 +581,7 @@ class App(QMainWindow):
     # --- layout -----------------------------------------------------------------
     def _build(self):
         """Create every widget. Called again when the interface language changes."""
-        self.restoring = True  # until _recall has filled the new pages
+        self.memory.restoring = True  # until _recall has filled the new pages
         old = self.centralWidget()
         root = QWidget()
         root.setObjectName("root")
@@ -708,9 +595,9 @@ class App(QMainWindow):
         self.menu.setObjectName("menu")
         self.menu.setFixedWidth(250)
         self.stack = QStackedWidget()
-        self.pages = []
+        self.pages = self.memory.pages = []
         for page_class in PAGES:
-            number = page_number(page_class)
+            number = gui_logic.page_number(page_class, PAGES)
             page = page_class(self, number)
             self.pages.append(page)
             self.stack.addWidget(page)
@@ -823,92 +710,35 @@ class App(QMainWindow):
         i18n.set_language(code, remember=True)
         self._build()
 
-    # --- remembered settings (see memory.py) ----------------------------------------
+    # --- remembered settings (see gui_logic.Remembering) ------------------------------
     def _recall(self):
         """Fill the freshly built pages with the settings last used."""
-        self.restoring = True
-        settings = i18n.load_settings()
-        defaults = settings.get("defaults") if isinstance(settings.get("defaults"), dict) else {}
-        for page in self.pages:
-            page.set_values(memory.chosen(defaults, page.key + ".", {n: page.initial[n] for n in page.general}))
-        if self.owner is not None:
-            self._show_own(memory.video_values(settings, self.owner) or {})
-        self.restoring = False
+        self.memory.recall()
         self._refresh_pages()
-
-    def _own_start(self):
-        """What a video's own settings are before anything is entered for it."""
-        start = {"folder": ""}
-        for page in self.pages:
-            start.update({f"{page.key}.{name}": page.initial[name] for name in page.per_video})
-        return start
-
-    def _own_values(self):
-        """The video's own settings as they stand on screen."""
-        values = {"folder": self.folder.text().strip()}
-        for page in self.pages:
-            values.update({f"{page.key}.{name}": value for name, value in page.values(page.per_video).items()})
-        return values
-
-    def _show_own(self, stored):
-        """Put a video's own settings on screen; what was never entered for it starts empty."""
-        was, self.restoring = self.restoring, True
-        self.folder.setText(memory.chosen(stored, "", {"folder": ""})["folder"])
-        for page in self.pages:
-            if page.per_video:
-                page.set_values(memory.chosen(stored, page.key + ".", {n: page.initial[n] for n in page.per_video}))
-        self.restoring = was
 
     def _video_changed(self):
         """Another video was chosen: keep the settings of the one left, bring back those of the new one."""
         self._refresh_pages()
-        text, path = self.video.text().strip(), self.video_path()
-        if self.restoring or not text or not path.is_file():
+        if self.memory.restoring or not self.video.text().strip() or not self.video_path().is_file():
             return
-        if self.owner is not None and memory.key(path) == memory.key(self.owner):
-            return
-        self._remember()  # what is on screen still belongs to the video being left
-        stored = memory.video_values(i18n.load_settings(), path)
-        inherit, self._inherit = self._inherit, False
-        previous, self.owner = self.owner, str(path)
-        # A video made from the one on screen keeps what is on screen. So does the first video
-        # chosen in a session when nothing is remembered for it: something may have been typed already.
-        if not inherit and (stored is not None or previous is not None):
-            self._show_own(stored or {})
-            start = self._own_start()
-            if stored and any(memory.fits(stored.get(name), value) and stored[name] != value
-                              for name, value in start.items()):
-                self.log(_("The settings last used for this video were brought back."))
-        self._remember(touch=True)
+        self._pending.stop()  # what is waiting to be written is written now, for the video being left
+        if self.memory.video_changed(self.video_path()):
+            self.log(_("The settings last used for this video were brought back."))
 
     def continue_with(self, video):
         """Carry on with a video made from the selected one; it keeps that one's settings."""
-        self._inherit = True
+        self.memory.inherit = True
         self.video.setText(str(video))
-        self._inherit = False
+        self.memory.inherit = False
 
     def remember_soon(self):
         """Something changed: write the settings shortly, once, however fast the changes come."""
-        if not self.restoring:
+        if not self.memory.restoring:
             self._pending.start(REMEMBER_AFTER)
 
     def _remember(self, touch=False):
         self._pending.stop()
-        settings = i18n.load_settings()
-        before = json.dumps(settings, sort_keys=True)
-        defaults = settings.get("defaults") if isinstance(settings.get("defaults"), dict) else {}
-        for page in self.pages:
-            defaults.update({f"{page.key}.{name}": value for name, value in page.values(page.general).items()})
-        settings["defaults"] = defaults
-        settings["last_page"] = self.pages[self.shown].key
-        if self.owner is not None:
-            memory.store_video(settings, self.owner, self._own_values(), touch=touch)
-            settings["last_video"] = self.owner
-        if json.dumps(settings, sort_keys=True) != before:
-            try:
-                i18n.save_settings(settings)
-            except OSError:
-                pass  # remembering is a convenience; the work itself must not stop for it
+        self.memory.remember(touch=touch)
 
     def closeEvent(self, event):
         self._remember()
