@@ -49,57 +49,15 @@ import topics  # noqa: E402
 import transcript  # noqa: E402
 import visuals  # noqa: E402
 from common import VERSION, DavarError, format_time, parse_ranges, parse_time, video_info  # noqa: E402
-from gui_logic import (ACCENT, AMBER, BACKGROUND, BORDER, CARD, CUT, FIELD, MUTED, PANEL, RED,  # noqa: E402
-                       RED_DARK, SPEECH_LANGUAGES, TEXT, WINDOW)
+from gui_logic import SPEECH_LANGUAGES, WINDOW  # noqa: E402
 from i18n import _  # noqa: E402
 from qt_settings import Held, bind, bind_choice  # noqa: E402
+from qt_theme import ACCENT, AMBER, CUT, GREEN, MONO, MUTED, TEXT, MenuDelegate  # noqa: E402
+import qt_theme  # noqa: E402
 from qt_windows import Player, ReviewWindow, TranscriptWindow  # noqa: E402
 
-ICONS = (Path(__file__).resolve().parent / "icons").as_posix()  # the tick drawn in ticked boxes
 REMEMBER_AFTER = 600  # ms: settings are written once the changes stop for this long
-
-STYLE = f"""
-QMainWindow, QWidget#root {{ background: {BACKGROUND}; }}
-QWidget {{ color: {TEXT}; font-family: "Segoe UI"; font-size: 10pt; }}
-QFrame#panel {{ background: {PANEL}; border-radius: 4px; }}
-QFrame#panel QLabel, QFrame#panel QCheckBox {{ background: transparent; }}
-QFrame#card {{ background: {CARD}; border-radius: 4px; }}
-QLabel#logo {{ color: white; font-size: 22pt; font-weight: bold; }}
-QLabel#title {{ color: white; font-size: 20pt; font-weight: 600; }}
-QLabel#tag {{ color: {ACCENT}; font-size: 9pt; font-weight: 600; }}
-QLabel#muted {{ color: {MUTED}; }}
-QLabel#cardTitle, QCheckBox#cardTitle {{ color: white; font-size: 11pt; font-weight: 600; }}
-QLabel#cardMuted {{ color: {MUTED}; font-size: 9pt; }}
-QCheckBox:disabled, QLabel:disabled {{ color: {MUTED}; }}
-QCheckBox {{ spacing: 8px; }}
-QCheckBox::indicator {{ width: 16px; height: 16px; background: transparent; border: 1px solid #3A4456; border-radius: 3px; }}
-QCheckBox::indicator:hover {{ border-color: #6B7689; }}
-QCheckBox::indicator:checked {{ image: url("{ICONS}/check.svg"); }}
-QCheckBox::indicator:disabled {{ border-color: {BORDER}; }}
-QCheckBox::indicator:checked:disabled {{ image: url("{ICONS}/check-disabled.svg"); }}
-QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit, QListWidget#files {{
-    background: {FIELD}; color: {TEXT}; border: 1px solid {BORDER}; padding: 4px;
-    selection-background-color: #36415A; }}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{ border-color: {ACCENT}; }}
-QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {{ background: {CARD}; color: {MUTED}; }}
-QComboBox QAbstractItemView {{ background: {FIELD}; color: {TEXT}; selection-background-color: {RED}; }}
-QPushButton {{ background: #2A3342; color: {TEXT}; border: none; padding: 6px 14px; font-weight: 600; }}
-QPushButton:hover {{ background: #36415A; }}
-QPushButton:disabled {{ background: #1F2632; color: #566072; }}
-QPushButton#main {{ background: {RED}; color: white; padding: 10px 30px; font-size: 12pt; }}
-QPushButton#main:hover {{ background: {RED_DARK}; }}
-QPushButton#main:disabled {{ background: #3A2327; color: #8A6D70; }}
-QListWidget#menu {{ background: {BACKGROUND}; border: none; font-size: 11pt; font-weight: 600; outline: 0; }}
-QListWidget#menu::item {{ padding: 10px 18px; margin-bottom: 2px; background: {PANEL}; }}
-QListWidget#menu::item:selected {{ background: {RED}; color: white; }}
-QProgressBar {{ background: {FIELD}; border: 1px solid {BORDER}; height: 10px; }}
-QProgressBar::chunk {{ background: {RED}; }}
-QScrollArea {{ background: transparent; border: none; }}
-QScrollArea > QWidget > QWidget {{ background: transparent; }}
-QScrollBar:vertical {{ background: {PANEL}; width: 12px; }}
-QScrollBar::handle:vertical {{ background: #2A3342; min-height: 24px; }}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-"""
+LOG_HEIGHT = 104  # px: the log at the bottom, unless a long entry makes it taller
 
 
 def media_types():
@@ -147,41 +105,48 @@ class Page(gui_logic.Work, QFrame):
 
     def __init__(self, app, number):
         super().__init__()
-        self.setObjectName("panel")
+        self.setObjectName("page")
         self.app = app
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(28, 22, 28, 22)
-        outer.setSpacing(4)
+        outer.setContentsMargins(4, 6, 0, 0)
+        outer.setSpacing(6)
         top = QHBoxLayout()
+        top.setSpacing(10)
         left = QVBoxLayout()
-        left.addWidget(label(_("WORKFLOW") + (f"  /  {number:02d}" if number else ""), "tag"))
+        left.setSpacing(2)
+        left.addWidget(label(_("WORKFLOW") + (f"  ·  {number:02d}" if number else ""), "tag"))
         left.addWidget(label(_(self.name), "title"))
         top.addLayout(left)
         top.addStretch(1)
-        self.status = label("", "muted", wrap=True)
+        self.status = label("", "status", wrap=True)
         self.status.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         if self.ready:  # the button sits at the top so it stays visible however long the settings grow
             if self.general:
-                defaults = QPushButton(_("Back to defaults"))
+                defaults = QPushButton(" " + _("Back to defaults"))  # a space after the icon
+                defaults.setObjectName("ghost")
+                defaults.setIcon(qt_theme.icon("arrow-reload-horizontal", MUTED, 16))
+                defaults.setCursor(Qt.PointingHandCursor)
                 defaults.clicked.connect(self.back_to_defaults)
-                top.addWidget(defaults, 0, Qt.AlignTop)
-            self.start_button = QPushButton(_("Start"))
+                top.addWidget(defaults, 0, Qt.AlignVCenter)
+            self.start_button = QPushButton(" " + _("Start"))
             self.start_button.setObjectName("main")
+            self.start_button.setIcon(qt_theme.icon("play", "#FFFFFF", 16))
+            self.start_button.setCursor(Qt.PointingHandCursor)
             self.start_button.clicked.connect(self._start)
-            top.addWidget(self.start_button, 0, Qt.AlignTop)
+            top.addWidget(self.start_button, 0, Qt.AlignVCenter)
         outer.addLayout(top)
         outer.addWidget(self.status)  # why Start cannot be pressed; empty when it can
         description = label(_(self.description), "muted", wrap=True)
         outer.addWidget(description)
-        outer.addSpacing(10)
+        outer.addSpacing(12)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inner = QWidget()
         self.body = QVBoxLayout(inner)
-        self.body.setContentsMargins(0, 0, 8, 0)
-        self.body.setSpacing(10)
+        self.body.setContentsMargins(0, 0, 10, 4)
+        self.body.setSpacing(12)
         scroll.setWidget(inner)
         outer.addWidget(scroll, 1)
 
@@ -228,7 +193,7 @@ class Page(gui_logic.Work, QFrame):
         """A card with a title, added to `body`; returns the layout for its contents. With
         `toggle` (the name of a setting) the title is a tick box and the contents are greyed
         out while it is unticked."""
-        card, layout = frame("card", margins=(16, 12, 16, 12))
+        card, layout = frame("card", margins=(20, 16, 20, 18), spacing=8)
         if toggle:
             heading = self.setting(toggle, QCheckBox(title))
             heading.setObjectName("cardTitle")
@@ -237,12 +202,12 @@ class Page(gui_logic.Work, QFrame):
             layout.addWidget(label(title, "cardTitle"))
         inside = QWidget()
         inside_layout = QVBoxLayout(inside)
-        inside_layout.setContentsMargins(26 if toggle else 0, 0, 0, 0)
-        inside_layout.setSpacing(6)
+        inside_layout.setContentsMargins(25 if toggle else 0, 0, 0, 0)
+        inside_layout.setSpacing(10)
         if description:
             inside_layout.addWidget(label(description, "cardMuted", wrap=True))
         contents = QVBoxLayout()
-        contents.setSpacing(8)
+        contents.setSpacing(10)
         inside_layout.addLayout(contents)
         layout.addWidget(inside)
         if toggle:
@@ -1839,11 +1804,10 @@ class PublishPage(gui_logic.PublishWork, Page):
             near = at is not None and abs(frame["time"] - at) < 0.3
             cell = QVBoxLayout()
             shown = QPushButton()
-            shown.setObjectName("frame")
+            shown.setObjectName("chosenFrame" if near else "frame")
             shown.setIcon(pixmap(frame["picture"], self.SHOWN_WIDTH))
             shown.setIconSize(QSize(self.SHOWN_WIDTH, round(self.SHOWN_WIDTH * frame["picture"].height
                                                             / frame["picture"].width)))
-            shown.setStyleSheet(f"border: 3px solid {RED if near else CARD}; padding: 0; background: {CARD};")
             shown.setCursor(Qt.PointingHandCursor)
             shown.clicked.connect(lambda _checked=False, frame=frame: self._choose(frame))
             cell.addWidget(shown)
@@ -1985,7 +1949,7 @@ class FullProcessPage(gui_logic.FullProcessWork, Page):
         self._ended(page.key, outcome, note)
 
     def _ended(self, key, outcome, note=""):
-        colours = {"done": "#7FD18B", "failed": CUT, "skipped": AMBER, "nothing": AMBER}
+        colours = {"done": GREEN, "failed": CUT, "skipped": AMBER, "nothing": AMBER}
         words = {"done": _("done"), "nothing": _("nothing written"), "skipped": _("skipped"), "failed": _("failed")}
         self._mark(key, words[outcome], colours[outcome])
         if outcome == "skipped":
@@ -2023,7 +1987,7 @@ class App(QMainWindow):
     def __init__(self, argv=()):
         super().__init__()
         self.setWindowTitle(f"Davar {VERSION}")
-        self.setStyleSheet(STYLE)
+        qt_theme.apply(QApplication.instance())
         self.resize(*WINDOW)
         self.setMinimumSize(960, 520)
         self.busy = False
@@ -2062,15 +2026,14 @@ class App(QMainWindow):
         old = self.centralWidget()
         root = QWidget()
         root.setObjectName("root")
-        layout = QVBoxLayout(root)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(12)
-        layout.addWidget(self._header())
-        middle = QHBoxLayout()
-        middle.setSpacing(12)
-        self.menu = QListWidget()
-        self.menu.setObjectName("menu")
-        self.menu.setFixedWidth(250)
+        layout = QHBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._sidebar())
+        main = QVBoxLayout()
+        main.setContentsMargins(22, 18, 22, 18)
+        main.setSpacing(16)
+        main.addWidget(self._header())
         self.stack = QStackedWidget()
         self.pages = self.memory.pages = []
         for page_class in PAGES:
@@ -2079,14 +2042,14 @@ class App(QMainWindow):
             self.pages.append(page)
             self.stack.addWidget(page)
             item = QListWidgetItem((f"{number:02d}    " if number else "") + _(page_class.name))
+            item.setData(Qt.UserRole, page_class.key)  # for its icon
             if not page_class.ready:
                 item.setForeground(Qt.gray)
             self.menu.addItem(item)
         self.menu.currentRowChanged.connect(self.show_page)
-        middle.addWidget(self.menu)
-        middle.addWidget(self.stack, 1)
-        layout.addLayout(middle, 1)
-        layout.addWidget(self._footer())
+        main.addWidget(self.stack, 1)
+        main.addWidget(self._footer())
+        layout.addLayout(main, 1)
         self.setCentralWidget(root)
         if old is not None:
             old.deleteLater()
@@ -2096,69 +2059,110 @@ class App(QMainWindow):
             page.all_built()
         self.log(_("Davar is ready. Choose a video, then a workflow on the left."))
 
-    def _header(self):
-        top, layout = frame("panel", vertical=False, margins=(22, 16, 22, 16))
-        left = QVBoxLayout()
-        left.addWidget(label("DAVAR", "logo"))
-        left.addWidget(label(_("Pre-edit helper for DaVinci Resolve") + f"  ·  v{VERSION}", "muted"))
-        row = QHBoxLayout()
-        row.addWidget(label(_("Interface"), "muted"))
+    def _sidebar(self):
+        """The left column: the name, the workflows, and the interface language at the bottom."""
+        side, layout = frame("sidebar", margins=(0, 20, 0, 16), spacing=0)
+        side.setFixedWidth(244)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(20, 0, 20, 0)
+        brand.setSpacing(11)
+        mark = label("D", "mark")
+        mark.setFixedSize(34, 34)
+        mark.setAlignment(Qt.AlignCenter)
+        brand.addWidget(mark)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        names.addWidget(label("DAVAR", "logo"))
+        names.addWidget(label(f"v{VERSION}", "version"))
+        brand.addLayout(names)
+        brand.addStretch(1)
+        layout.addLayout(brand)
+        layout.addSpacing(8)
+        about = label(_("Pre-edit helper for DaVinci Resolve"), "small", wrap=True)
+        about.setContentsMargins(20, 0, 20, 0)
+        layout.addWidget(about)
+        layout.addSpacing(22)
+        self.menu = QListWidget()
+        self.menu.setObjectName("menu")
+        self.menu.setItemDelegate(MenuDelegate(self.menu))
+        self.menu.setMouseTracking(True)
+        self.menu.setCursor(Qt.PointingHandCursor)
+        self.menu.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        layout.addWidget(self.menu, 1)
+        language = QHBoxLayout()
+        language.setContentsMargins(20, 10, 20, 0)
+        globe = QLabel()
+        globe.setPixmap(qt_theme.icon_pixmap("globe-02", qt_theme.SUBTLE, 16))
+        language.addWidget(globe)
+        language.addSpacing(4)
+        language.addWidget(label(_("Interface"), "small"))
+        language.addStretch(1)
         self.language_box = QComboBox()
         self.language_box.addItems(list(i18n.LANGUAGES.values()))
         self.language_box.setCurrentText(i18n.LANGUAGES[i18n.language()])
         self.language_box.activated.connect(lambda _index: self._change_language())
-        row.addWidget(self.language_box)
-        row.addStretch(1)
-        left.addLayout(row)
-        layout.addLayout(left)
-        layout.addStretch(1)
+        language.addWidget(self.language_box)
+        layout.addLayout(language)
+        return side
 
-        right = QGridLayout()
-        right.setHorizontalSpacing(10)
+    def _header(self):
+        """The video being worked on and where the outputs go, above every page."""
+        top = QFrame()
+        top.setObjectName("bar")
+        grid = QGridLayout(top)
+        grid.setContentsMargins(18, 14, 18, 14)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(4)
         video, folder = getattr(self, "video", None), getattr(self, "folder", None)
         self.video, self.folder = QLineEdit(), QLineEdit()
         if video is not None:  # built again for another language: what was typed stays
             self.video.setText(video.text())
             self.folder.setText(folder.text())
-        for row_number, (text, field, choose) in enumerate(((_("Video / audio file"), self.video, self._choose_video),
-                                                            (_("Output folder"), self.folder, self._choose_folder))):
-            field.setMinimumWidth(420)
-            right.addWidget(label(text), row_number, 0, Qt.AlignRight)
-            right.addWidget(field, row_number, 1)
-            button = QPushButton(_("Choose"))
+        self.folder.setPlaceholderText(_("Leave empty to write the outputs next to the video"))
+        for column, (text, field, choose, picture) in enumerate(
+                ((_("Video / audio file"), self.video, self._choose_video, "file-video"),
+                 (_("Output folder"), self.folder, self._choose_folder, "folder-01"))):
+            field.setMinimumWidth(200)
+            grid.addWidget(label(text.upper(), "field"), 0, column * 2, 1, 2)
+            grid.addWidget(field, 1, column * 2)
+            button = QPushButton(" " + _("Choose"))
+            button.setIcon(qt_theme.icon(picture, TEXT, 16))
+            button.setCursor(Qt.PointingHandCursor)
             button.clicked.connect(choose)
-            right.addWidget(button, row_number, 2)
-        hint = label(_("Leave empty to write the outputs next to the video"), "muted")
-        hint.setStyleSheet("font-size: 8pt;")
-        right.addWidget(hint, 2, 1)
-        layout.addLayout(right)
+            grid.addWidget(button, 1, column * 2 + 1)
+            if column == 0:
+                grid.setColumnMinimumWidth(1, button.sizeHint().width() + 18)  # a gap between the two
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(2, 2)
         self.video.textChanged.connect(lambda _text: self._video_changed())
         self.folder.textChanged.connect(lambda _text: (self._refresh_pages(), self.remember_soon()))
         return top
 
     def _footer(self):
-        bottom, layout = frame("panel", margins=(18, 12, 18, 12))
+        bottom, layout = frame("footer", margins=(18, 14, 18, 14), spacing=10)
         row = QHBoxLayout()
+        row.setSpacing(14)
         row.addWidget(label(_("PROCESS"), "tag"))
-        row.addStretch(1)
         self.overall = label(_("Ready"))
         row.addWidget(self.overall)
-        row.addSpacing(14)
-        self.folder_button = QPushButton(_("Show the output in its folder"))
-        self.folder_button.setEnabled(False)
-        self.folder_button.clicked.connect(self._open_folder)
-        row.addWidget(self.folder_button)
-        layout.addLayout(row)
         self.bar = QProgressBar()
         self.bar.setRange(0, 100)
         self.bar.setTextVisible(False)
-        self.bar.setFixedHeight(10)
-        layout.addWidget(self.bar)
+        self.bar.setFixedHeight(6)
+        row.addWidget(self.bar, 1)
+        self.folder_button = QPushButton(_("Show the output in its folder"))
+        self.folder_button.setEnabled(False)
+        self.folder_button.setCursor(Qt.PointingHandCursor)
+        self.folder_button.clicked.connect(self._open_folder)
+        row.addWidget(self.folder_button)
+        layout.addLayout(row)
         layout.addWidget(label(_("LOG"), "tag"))
         self.log_box = QTextEdit()
+        self.log_box.setObjectName("log")
         self.log_box.setReadOnly(True)
-        self.log_box.setFont(QFont("Consolas", 10))
-        self.log_box.setFixedHeight(120)
+        self.log_box.setFont(QFont(MONO, 9))
+        self.log_box.setFixedHeight(LOG_HEIGHT)
         self.log_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         layout.addWidget(self.log_box)
         return bottom
@@ -2329,7 +2333,7 @@ class App(QMainWindow):
         `step` is (n, count) for a step of the full process: the progress bar then shows the whole process."""
         self.busy = True
         self.job_page = page
-        self.log_box.setFixedHeight(120)  # back to normal after a tall entry
+        self.log_box.setFixedHeight(LOG_HEIGHT)  # back to normal after a tall entry
         self.last_output = None
         self.folder_button.setEnabled(False)
         self.bar.setValue(0)
