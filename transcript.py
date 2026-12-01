@@ -19,7 +19,7 @@ import numpy as np
 
 import dictionary
 from common import NO_WINDOW, DavarError, format_time, run
-from i18n import _
+from i18n import N_, _
 from roughcut import FILLER_HINTS, is_filler_sound, plain
 
 VERSION = 2
@@ -56,10 +56,17 @@ def card_checked():
 
 def graphics_card():
     """(name of the NVIDIA graphics card, None) when transcribing can use it, else (None, why not).
-    Makes the CUDA libraries of the nvidia pip packages findable on the way."""
-    if "state" in _card:
-        return _card["state"]
-    state = (None, _("no NVIDIA graphics card was found"))
+    Makes the CUDA libraries of the nvidia pip packages findable on the way. Looked for once; the
+    reason is put in the interface language of the moment, which may have changed since."""
+    if "state" not in _card:
+        _card["state"] = _look_for_card()
+    name, why = _card["state"]
+    return name, (_(why[0]).format(**why[1]) if why else None)
+
+
+def _look_for_card():
+    """(name, None) or (None, (untranslated reason, its fields))."""
+    state = (None, (N_("no NVIDIA graphics card was found"), {}))
     try:
         import ctranslate2
         if ctranslate2.get_cuda_device_count() > 0 and sys.platform != "win32":
@@ -77,13 +84,12 @@ def graphics_card():
                 elif not any((Path(p) / library).is_file() for p in os.environ.get("PATH", "").split(os.pathsep) if p):
                     missing.append(library)
             if missing:
-                state = (None, _("the CUDA libraries are missing ({list}); install them with: {command}").format(
-                    list=", ".join(missing), command=CARD_PACKAGES))
+                state = (None, (N_("the CUDA libraries are missing ({list}); install them with: {command}"),
+                                dict(list=", ".join(missing), command=CARD_PACKAGES)))
             else:
                 state = (_card_name(), None)
     except (ImportError, RuntimeError, OSError):
         pass
-    _card["state"] = state
     return state
 
 

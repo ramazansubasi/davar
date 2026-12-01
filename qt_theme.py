@@ -89,6 +89,8 @@ QTextEdit:focus, QListWidget#files:focus {{ border-color: {RED}; }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QPlainTextEdit:disabled,
 QListWidget#files:disabled {{ background: transparent; color: {SUBTLE}; border-color: {CARD_BORDER}; }}
 QComboBox {{ padding-right: 26px; }}
+QComboBox QLineEdit {{ border: none; padding: 0; margin: 0; background: transparent; min-height: 0;
+    border-radius: 0; }}
 QComboBox::drop-down {{ border: none; width: 26px; subcontrol-origin: padding; subcontrol-position: center right; }}
 QComboBox::down-arrow {{ image: url("{ICONS}/chevron-down.svg"); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{ background: {RAISED}; color: {TEXT}; border: 1px solid {BORDER};

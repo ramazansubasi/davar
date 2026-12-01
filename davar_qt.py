@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal  # noqa: E402
+from PySide6.QtCore import QLocale, QObject, QSize, Qt, QTimer, QUrl, Signal  # noqa: E402
 from PySide6.QtGui import QDesktopServices, QFont, QPixmap  # noqa: E402
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,  # noqa: E402
                                QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -544,6 +544,7 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
                         "on an NVIDIA graphics card several times less. The model is downloaded on first use."))
         speech = QComboBox()
         speech.setEditable(True)
+        speech.setMinimumWidth(110)
         speech.addItems(SPEECH_LANGUAGES)
         speech.setCurrentText(i18n.load_settings().get("speech_language", "tr"))
         self.speech = bind(speech)  # kept apart from the page's settings: other pages read it too
@@ -2051,6 +2052,10 @@ class App(QMainWindow):
 
     def __init__(self, argv=()):
         super().__init__()
+        numbers = QLocale.c()  # a point before the decimals, as in the Tk interface, whatever the system's language
+        numbers.setNumberOptions(QLocale.OmitGroupSeparator | QLocale.RejectGroupSeparator)
+        QLocale.setDefault(numbers)
+        self.setLocale(numbers)  # the window itself was made before; what is put in it takes its locale
         self.setWindowTitle(f"Davar {VERSION}")
         qt_theme.apply(QApplication.instance())
         self.resize(*WINDOW)

@@ -175,6 +175,34 @@ class Window(QtTest):
         self.assertIn("Davar hazır", window.log_text())
         self.assertEqual(self.page(window, "picture").position.get(), 80.0, "built anew with the same values")
 
+    def test_the_graphics_card_line_follows_the_language(self):
+        """Looked for once as Davar starts, but said again in the language chosen afterwards."""
+        import transcript
+        with mock.patch.dict(transcript._card, {"state": (None, ("no NVIDIA graphics card was found", {}))}):
+            window = self.window()
+            window.language_box.setCurrentText(i18n.LANGUAGES["tr"])
+            window._change_language()
+            page = self.page(window, "transcribe")
+            page.missing()
+            self.assertIn("NVIDIA ekran kartı bulunamadı", page.card_status.text())
+            self.assertNotIn("was found", page.card_status.text())
+
+    def test_numbers_have_a_point_whatever_the_system_language(self):
+        """As in the Tk interface: 0.50, not 0,50 on a Turkish Windows."""
+        from PySide6.QtCore import QLocale
+        default = QLocale()
+        self.addCleanup(QLocale.setDefault, default)
+        QLocale.setDefault(QLocale(QLocale.Turkish, QLocale.Turkey))
+        window = self.window()
+        box = self.page(window, "rough_cut").findChild(davar_qt.QDoubleSpinBox)
+        box.setValue(0.5)
+        self.assertEqual(box.text(), "0.50")
+
+    def test_the_speech_language_box_has_room_for_its_code(self):
+        window = self.window()
+        speech = self.page(window, "transcribe").speech.widget
+        self.assertGreaterEqual(speech.minimumWidth(), 100)
+
 
 class Remembering(QtTest):
     def test_settings_come_back_in_a_new_window(self):
