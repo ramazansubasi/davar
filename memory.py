@@ -7,7 +7,7 @@ Two kinds of settings are kept in the settings file (~/.davar/settings.json):
 
 A video that Davar wrote from another one (`talk_picture.mp4` from `talk.mp4`) starts with
 the values of the video it was made from. This module only looks after the stored dict;
-reading and filling the window is done in davar_gui.pyw.
+reading and filling the pages is done by gui_logic.Remembering.
 """
 
 import os
