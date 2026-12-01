@@ -513,9 +513,9 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
         g.addLayout(row)
 
         g = self.card(body, _("Transcription"),
-                      _("Runs on your computer; nothing is sent to the internet. With small it takes about a "
-                        "third of the length of the video, with large-v3-turbo about as long as the video; "
-                        "the model is downloaded on first use."))
+                      _("Runs on your computer; nothing is sent to the internet. On the processor small takes "
+                        "about a third of the length of the video and large-v3-turbo about as long as the video; "
+                        "on an NVIDIA graphics card several times less. The model is downloaded on first use."))
         speech = QComboBox()
         speech.setEditable(True)
         speech.addItems(SPEECH_LANGUAGES)
