@@ -390,9 +390,9 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
                   style="CardMuted.TLabel").pack(side="left", padx=(12, 0))
 
         g = self.card(parent, None, _("Transcription"),
-                      _("Runs on your computer; nothing is sent to the internet. With small it takes about a "
-                        "third of the length of the video, with large-v3-turbo about as long as the video; "
-                        "the model is downloaded on first use."))
+                      _("Runs on your computer; nothing is sent to the internet. On the processor small takes "
+                        "about a third of the length of the video and large-v3-turbo about as long as the video; "
+                        "on an NVIDIA graphics card several times less. The model is downloaded on first use."))
         ttk.Label(g, text=_("Speech language"), style="Card.TLabel").grid(row=0, column=0, sticky="w", pady=(10, 0))
         box = ttk.Frame(g, style="Card.TFrame")
         box.grid(row=0, column=1, sticky="w", padx=(14, 0), pady=(10, 0))
