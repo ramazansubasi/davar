@@ -89,6 +89,30 @@ def label(text, name=None, wrap=False):
     return widget
 
 
+def explain(text, wrap=True):
+    """An explanation: shown under its setting, or kept out of sight (in a tooltip) while the
+    explanations are switched off; see App.show_hints."""
+    widget = label(text, "cardMuted", wrap=wrap)
+    widget.setProperty("hint", True)
+    return widget
+
+
+def info(text):
+    """The small (i) that stands in for a hidden explanation; pointing at it shows the text."""
+    widget = QLabel()
+    widget.setPixmap(qt_theme.icon_pixmap("information-circle", qt_theme.SUBTLE, 16))
+    widget.setToolTip(text)
+    widget.setProperty("info", True)
+    widget.setCursor(Qt.WhatsThisCursor)
+    return widget
+
+
+def tell(widget, text):
+    """Point at `widget` to read the explanation `text`, for when the explanations are hidden."""
+    widget.setToolTip(text)
+    return widget
+
+
 def frame(name, vertical=True, margins=(0, 0, 0, 0), spacing=6):
     holder = QFrame()
     holder.setObjectName(name)
@@ -115,7 +139,12 @@ class Page(gui_logic.Work, QFrame):
         left = QVBoxLayout()
         left.setSpacing(2)
         left.addWidget(label(_("WORKFLOW") + (f"  ·  {number:02d}" if number else ""), "tag"))
-        left.addWidget(label(_(self.name), "title"))
+        title = QHBoxLayout()
+        title.setSpacing(8)
+        title.addWidget(label(_(self.name), "title"))
+        title.addWidget(info(_(self.description)), 0, Qt.AlignVCenter)
+        title.addStretch(1)
+        left.addLayout(title)
         top.addLayout(left)
         top.addStretch(1)
         self.status = label("", "status", wrap=True)
@@ -137,6 +166,7 @@ class Page(gui_logic.Work, QFrame):
         outer.addLayout(top)
         outer.addWidget(self.status)  # why Start cannot be pressed; empty when it can
         description = label(_(self.description), "muted", wrap=True)
+        description.setProperty("hint", True)
         outer.addWidget(description)
         outer.addSpacing(12)
 
@@ -155,6 +185,7 @@ class Page(gui_logic.Work, QFrame):
         self.body.addStretch(1)
         for inside, box in self._toggles:  # what was added to a card after it was made greys out too
             self._grey(inside, box.get())
+        self._lend_hints()
         self.take_initial()  # what a fresh page shows
         self.built = True
         for name in self.initial:
@@ -194,18 +225,24 @@ class Page(gui_logic.Work, QFrame):
         `toggle` (the name of a setting) the title is a tick box and the contents are greyed
         out while it is unticked."""
         card, layout = frame("card", margins=(20, 16, 20, 18), spacing=8)
+        top = QHBoxLayout()
+        top.setSpacing(8)
         if toggle:
             heading = self.setting(toggle, QCheckBox(title))
             heading.setObjectName("cardTitle")
-            layout.addWidget(heading)
         else:
-            layout.addWidget(label(title, "cardTitle"))
+            heading = label(title, "cardTitle")
+        top.addWidget(heading)
+        if description:
+            top.addWidget(info(description))
+        top.addStretch(1)
+        layout.addLayout(top)
         inside = QWidget()
         inside_layout = QVBoxLayout(inside)
         inside_layout.setContentsMargins(25 if toggle else 0, 0, 0, 0)
         inside_layout.setSpacing(10)
         if description:
-            inside_layout.addWidget(label(description, "cardMuted", wrap=True))
+            inside_layout.addWidget(explain(description))
         contents = QVBoxLayout()
         contents.setSpacing(10)
         inside_layout.addLayout(contents)
@@ -217,10 +254,33 @@ class Page(gui_logic.Work, QFrame):
         body.addWidget(card)
         return contents
 
+    def _lend_hints(self):
+        """Give each explanation that stands in a row to the other things in that row as their
+        tooltip, so it can still be read while the explanations are hidden."""
+        for row in self.findChildren(QHBoxLayout):
+            items = [row.itemAt(i).widget() for i in range(row.count())]
+            hints = [w for w in items if w is not None and w.property("hint")]
+            if not hints:
+                continue
+            if row.itemAt(row.count() - 1).spacerItem() is None:
+                row.addStretch(0)  # takes the room of a hidden explanation, so the row does not spread
+            text = "\n".join(w.text() for w in hints)
+            for widget in items:
+                if widget is not None and not widget.property("hint") and not widget.toolTip():
+                    widget.setToolTip(text)
+
+    def show_hints(self, shown):
+        """Show the explanations under the settings, or leave only their (i) and tooltips."""
+        for widget in self.findChildren(QWidget):
+            if widget.property("hint"):
+                widget.setVisible(shown)
+            elif widget.property("info"):
+                widget.setVisible(not shown)
+
     @staticmethod
     def _grey(inside, on):
         for child in inside.findChildren(QWidget):
-            if not isinstance(child, QLabel) or child.objectName() != "cardMuted":
+            if not isinstance(child, QLabel) or child.objectName() != "cardMuted" or child.property("info"):
                 child.setEnabled(on)
 
     def check_row(self, layout, name, text, hint, checked):
@@ -228,9 +288,10 @@ class Page(gui_logic.Work, QFrame):
         row = QHBoxLayout()
         box = self.setting(name, QCheckBox(text))
         box.setChecked(checked)
-        row.addWidget(box)
+        row.addWidget(tell(box, hint))
         row.addSpacing(14)
-        row.addWidget(label(hint, "cardMuted", wrap=True), 1)
+        row.addWidget(explain(hint), 1)
+        row.addStretch(0)
         layout.addLayout(row)
         return box
 
@@ -239,14 +300,14 @@ class Page(gui_logic.Work, QFrame):
         row = QHBoxLayout()
         name = label(text)
         name.setMinimumWidth(110)
-        row.addWidget(name)
+        row.addWidget(tell(name, hint) if hint else name)
         row.addSpacing(12)
         row.addWidget(widget, 1 if stretch else 0)
         if hint:
             row.addSpacing(12)
-            row.addWidget(label(hint, "cardMuted", wrap=True), 0 if stretch else 1)
-        elif not stretch:
-            row.addStretch(1)
+            row.addWidget(explain(hint), 0 if stretch else 1)
+        if not stretch:
+            row.addStretch(0 if hint else 1)
         layout.addLayout(row)
         return widget
 
@@ -255,11 +316,12 @@ class Page(gui_logic.Work, QFrame):
         row = QHBoxLayout()
         name_label = label(text)
         name_label.setMinimumWidth(170)
-        row.addWidget(name_label)
+        row.addWidget(tell(name_label, hint))
         row.addWidget(self.number(name, low, high, step, decimals, value))
         row.addWidget(label(_("s")))
         row.addSpacing(14)
-        row.addWidget(label(hint, "cardMuted", wrap=True), 1)
+        row.addWidget(explain(hint), 1)
+        row.addStretch(0)
         layout.addLayout(row)
 
     def line(self, name, width=None, value=""):
@@ -473,8 +535,7 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
         row.addWidget(self.edit_button)
         row.addWidget(dictionary_button)
         row.addSpacing(12)
-        row.addWidget(label(_("Dictionary: teach a word that is always misspelt once, then it fixes itself"),
-                            "cardMuted", wrap=True), 1)
+        row.addWidget(explain(_("Dictionary: teach a word that is always misspelt once, then it fixes itself")), 1)
         g.addLayout(row)
 
         g = self.card(body, _("Transcription"),
@@ -568,7 +629,7 @@ class RoughCutPage(gui_logic.RoughCutWork, Page):
         row.addWidget(label(_("Programme ends at")))
         row.addWidget(self.line("keep_to", width=90))
         row.addSpacing(14)
-        row.addWidget(label(_("minute:second, e.g. 13:06"), "cardMuted"))
+        row.addWidget(explain(_("minute:second, e.g. 13:06")))
         row.addStretch(1)
         g.addLayout(row)
         self.labelled(g, _("Also remove"), self.line("remove"), stretch=True)
@@ -576,8 +637,7 @@ class RoughCutPage(gui_logic.RoughCutWork, Page):
         self.excerpt_button = self.button(_("Show the start and end of the transcript"), self._show_excerpt)
         row.addWidget(self.excerpt_button)
         row.addSpacing(12)
-        row.addWidget(label(_("ranges as start-end, separated by commas: 50:46-51:03, 12:00-12:30"), "cardMuted",
-                            wrap=True), 1)
+        row.addWidget(explain(_("ranges as start-end, separated by commas: 50:46-51:03, 12:00-12:30")), 1)
         g.addLayout(row)
 
         g = self.card(body, _("Cut silences"), _("Removes the gaps where nobody speaks."), toggle="silence")
@@ -591,7 +651,7 @@ class RoughCutPage(gui_logic.RoughCutWork, Page):
         self.rhythm_button = self.button(_("Take the rhythm of finished episodes…"), self._measure_rhythm)
         row.addWidget(self.rhythm_button)
         row.addSpacing(12)
-        row.addWidget(label(_("measures their pauses and sets the three boxes above"), "cardMuted"), 1)
+        row.addWidget(explain(_("measures their pauses and sets the three boxes above")), 1)
         g.addLayout(row)
 
         g = self.card(body, _("Find “uh / um” hesitations"), _("Finds drawn-out thinking sounds from the audio itself."),
@@ -651,7 +711,7 @@ class RoughCutPage(gui_logic.RoughCutWork, Page):
                    "with sound at the join, where a word may be clipped. The log lists them too."), True)):
             g.addWidget(self.setting(name, QCheckBox(text)))
             getattr(self, name).set(on)
-            hint_label = label(hint, "cardMuted", wrap=True)
+            hint_label = explain(hint)
             hint_label.setContentsMargins(26, 0, 0, 0)
             g.addWidget(hint_label)
 
@@ -792,7 +852,10 @@ class TitlesPage(gui_logic.TitlesWork, Page):
         row = QHBoxLayout()
         row.addWidget(label(_("Time on screen")))
         row.addWidget(self.number("duration", 2, 30, 0.5, 1, 6.0))
-        row.addWidget(label(_("s") + "      " + _("Opens in half a second, fades out at the end"), "cardMuted"), 1)
+        row.addWidget(label(_("s")))
+        row.addSpacing(14)
+        row.addWidget(explain(_("Opens in half a second, fades out at the end")), 1)
+        row.addStretch(0)
         g.addLayout(row)
         self.labelled(g, _("Place"), self.choice("spot", (("left", _("Bottom left")), ("centre", _("Bottom centre")),
                                                           ("right", _("Bottom right"))), "left"),
@@ -974,7 +1037,7 @@ class SocialClipsPage(gui_logic.SocialClipsWork, Page):
         row.addWidget(label(_("To")))
         row.addWidget(self.line("end", width=90))
         row.addSpacing(14)
-        row.addWidget(label(_("minute:second, e.g. 13:06"), "cardMuted"))
+        row.addWidget(explain(_("minute:second, e.g. 13:06")))
         row.addStretch(1)
         g.addLayout(row)
         row = QHBoxLayout()
@@ -986,13 +1049,15 @@ class SocialClipsPage(gui_logic.SocialClipsWork, Page):
         slider.setValue(50)
         slider.setFixedWidth(220)
         row.addWidget(self.setting("horizontal", slider))
-        row.addWidget(label(_("right") + "     " + _("move it if the speaker is not in the centre"), "cardMuted"))
+        row.addWidget(label(_("right"), "cardMuted"))
+        row.addSpacing(14)
+        row.addWidget(explain(_("move it if the speaker is not in the centre")))
         row.addStretch(1)
         g.addLayout(row)
         g.addWidget(self.setting("follow", QCheckBox(_("Follow whoever speaks"))))
-        hint = label(_("For two people filmed together in one wide shot: the frame cuts to whoever is speaking. "
+        hint = explain(_("For two people filmed together in one wide shot: the frame cuts to whoever is speaking. "
                        "Who speaks when is taken from the transcript, where they sit from the picture; the "
-                       "slider above is used when the picture does not tell."), "cardMuted", wrap=True)
+                       "slider above is used when the picture does not tell."))
         hint.setContentsMargins(24, 0, 0, 0)
         g.addWidget(hint)
 
@@ -1165,10 +1230,10 @@ class MultiCamPage(gui_logic.MultiCamWork, Page):
         row.addWidget(label("%"))
         row.addStretch(1)
         g.addLayout(row)
-        g.addWidget(label(_("For the chosen camera. A picture of another shape than the video at the top (a phone's, "
+        g.addWidget(explain(_("For the chosen camera. A picture of another shape than the video at the top (a phone's, "
                             "say) leaves bands where that video shows through. Fill the frame enlarges it until none "
                             "show, cutting off its edges. Untick it to set the size yourself: 100% shows the whole "
-                            "picture. The video at the top is never changed."), "cardMuted", wrap=True))
+                            "picture. The video at the top is never changed.")))
         self.cameras_note = label("", "cardMuted", wrap=True)
         g.addWidget(self.cameras_note)
 
@@ -1183,8 +1248,8 @@ class MultiCamPage(gui_logic.MultiCamWork, Page):
                          multicam.BREAK, step=0.5, decimals=1)
         g.addWidget(self.setting("reactions", QCheckBox(_("Every other time, show the listener instead"))))
         self.reactions.set(True)
-        hint = label(_("for two and a half seconds, on the camera of whoever listens; with no wide shot, "
-                       "every time"), "cardMuted", wrap=True)
+        hint = explain(_("for two and a half seconds, on the camera of whoever listens; with no wide shot, "
+                       "every time"))
         g.addWidget(hint)
 
     def all_built(self):
@@ -1531,8 +1596,8 @@ class VisualAssetsPage(gui_logic.VisualAssetsWork, Page):
         row.addWidget(self.folder_button)
         row.addStretch(1)
         g.addLayout(row)
-        g.addWidget(label(_("Without Claude Code or Codex the prompt is copied: paste it into an AI chat, and its "
-                            "whole answer here."), "cardMuted", wrap=True))
+        g.addWidget(explain(_("Without Claude Code or Codex the prompt is copied: paste it into an AI chat, and its "
+                            "whole answer here.")))
         self.answer = self.text_area(None, 4, mono=True)
         g.addWidget(self.answer)
         self.left(g, self.button(_("Read the answer"), self._read_answer))
@@ -1700,7 +1765,7 @@ class PublishPage(gui_logic.PublishWork, Page):
         row.addWidget(label(_("Time in the video")))
         row.addWidget(self.line("thumb_time", width=110))
         row.addSpacing(12)
-        row.addWidget(label(_("empty: the best frame"), "cardMuted"))
+        row.addWidget(explain(_("empty: the best frame")))
         row.addWidget(self.button(_("Look again"), self._look_again))
         row.addStretch(1)
         g.addLayout(row)
@@ -1837,8 +1902,8 @@ class FullProcessPage(gui_logic.FullProcessWork, Page):
             page = next(p for p in PAGES if p.key == key)
             box = self.setting("do_" + key, QCheckBox(f"{gui_logic.page_number(page, PAGES):02d}  " + _(page.name)))
             box.setChecked(key in self.ON)
-            grid.addWidget(box, row, 0)
-            grid.addWidget(label(_(hint), "cardMuted", wrap=True), row, 1)
+            grid.addWidget(tell(box, _(hint)), row, 0)
+            grid.addWidget(explain(_(hint)), row, 1)
             self.marks[key] = label("")
             grid.addWidget(self.marks[key], row, 2, Qt.AlignRight)
         g.addLayout(grid)
@@ -2011,6 +2076,8 @@ class App(QMainWindow):
         self.card_found.connect(self._tell_card)
         last = i18n.load_settings()
         self.shown = gui_logic.start_page(last, [p.key for p in PAGES])
+        self.hints_shown = bool(last.get("qt_show_hints", False))  # the explanations under the settings
+        self.log_open = bool(last.get("qt_log_open", False))
         self._build()
         start = last.get("last_video")
         if len(argv) > 1 and Path(argv[1]).is_file():  # a file dropped onto the launcher
@@ -2057,6 +2124,7 @@ class App(QMainWindow):
         self._recall()
         for page in self.pages:
             page.all_built()
+            page.show_hints(self.hints_shown)
         self.log(_("Davar is ready. Choose a video, then a workflow on the left."))
 
     def _sidebar(self):
@@ -2090,8 +2158,16 @@ class App(QMainWindow):
         self.menu.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.menu.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         layout.addWidget(self.menu, 1)
+        hints = QHBoxLayout()
+        hints.setContentsMargins(20, 0, 20, 6)
+        self.hints_box = QCheckBox(_("Show the explanations"))
+        self.hints_box.setObjectName("small")
+        self.hints_box.setChecked(self.hints_shown)
+        self.hints_box.toggled.connect(self._show_hints)
+        hints.addWidget(self.hints_box)
+        layout.addLayout(hints)
         language = QHBoxLayout()
-        language.setContentsMargins(20, 10, 20, 0)
+        language.setContentsMargins(20, 4, 20, 0)
         globe = QLabel()
         globe.setPixmap(qt_theme.icon_pixmap("globe-02", qt_theme.SUBTLE, 16))
         language.addWidget(globe)
@@ -2156,8 +2232,12 @@ class App(QMainWindow):
         self.folder_button.setCursor(Qt.PointingHandCursor)
         self.folder_button.clicked.connect(self._open_folder)
         row.addWidget(self.folder_button)
+        self.log_button = QPushButton(" " + _("LOG"))
+        self.log_button.setObjectName("ghost")
+        self.log_button.setCursor(Qt.PointingHandCursor)
+        self.log_button.clicked.connect(lambda: self._open_log(not self.log_open))
+        row.addWidget(self.log_button)
         layout.addLayout(row)
-        layout.addWidget(label(_("LOG"), "tag"))
         self.log_box = QTextEdit()
         self.log_box.setObjectName("log")
         self.log_box.setReadOnly(True)
@@ -2165,7 +2245,29 @@ class App(QMainWindow):
         self.log_box.setFixedHeight(LOG_HEIGHT)
         self.log_box.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         layout.addWidget(self.log_box)
+        self._open_log(self.log_open, keep=False)
         return bottom
+
+    def _open_log(self, shown, keep=True):
+        """Show or fold away the log; whether it is open is remembered."""
+        self.log_open = shown
+        self.log_box.setVisible(shown)
+        self.log_button.setIcon(qt_theme.icon("arrow-up-01" if not shown else "arrow-down-01", MUTED, 16))
+        if keep:
+            self._keep_look("qt_log_open", shown)
+
+    def _show_hints(self, shown):
+        self.hints_shown = shown
+        for page in self.pages:
+            page.show_hints(shown)
+        self._keep_look("qt_show_hints", shown)
+
+    @staticmethod
+    def _keep_look(key, value):
+        """Remember how the window was left (in the settings file the pages use too)."""
+        settings = i18n.load_settings()
+        settings[key] = value
+        i18n.save_settings(settings)
 
     def _look_for_card(self):
         """Look for a graphics card for transcribing (in the background: it takes a moment)."""
@@ -2315,6 +2417,8 @@ class App(QMainWindow):
 
     def log(self, text, error=False, tall=False):
         """Add a time-stamped entry to the log. `tall` makes room for a long entry."""
+        if tall or error:  # a summary or a failure is worth seeing straight away
+            self._open_log(True, keep=False)
         if tall:
             self.log_box.setFixedHeight(220)
         clock = f'<span style="color:{MUTED}">{time.strftime("%H:%M:%S")}</span>&nbsp;&nbsp;'

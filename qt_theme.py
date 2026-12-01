@@ -54,14 +54,14 @@ QLabel#section {{ color: {SUBTLE}; font-size: 8pt; font-weight: 600; letter-spac
 QListWidget#menu {{ background: transparent; border: none; }}
 
 /* --- the top bar and the pages --- */
-QFrame#bar {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
+QFrame#bar {{ background: {CARD}; border-radius: 12px; }}
 QFrame#page, QFrame#panel {{ background: transparent; }}
-QFrame#card {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
-QFrame#footer {{ background: {CARD}; border: 1px solid {CARD_BORDER}; border-radius: 12px; }}
+QFrame#card {{ background: {CARD}; border-radius: 12px; }}
+QFrame#footer {{ background: {CARD}; border-radius: 12px; }}
 QLabel#title {{ color: white; font-size: 21pt; font-weight: 600; }}
 QLabel#tag {{ color: {MUTED}; font-size: 8pt; font-weight: 600; letter-spacing: 1px; }}
 QLabel#muted {{ color: {MUTED}; }}
-QLabel#small {{ color: {SUBTLE}; font-size: 8.5pt; }}
+QLabel#small, QCheckBox#small {{ color: {MUTED}; font-size: 8.5pt; }}
 QLabel#field {{ color: {MUTED}; font-size: 9pt; font-weight: 600; }}
 QLabel#status {{ color: {AMBER}; font-size: 9pt; }}
 QLabel#cardTitle, QCheckBox#cardTitle {{ color: white; font-size: 11pt; font-weight: 600; }}
