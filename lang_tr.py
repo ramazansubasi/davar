@@ -1193,8 +1193,4 @@ TRANSLATIONS = {
     "Codex is not signed in. Open a terminal, type codex login, sign in, and try again.":
         "Codex'te oturum açık değil. Bir terminal aç, codex login yaz, oturum aç ve yeniden dene.",
     "Codex did not answer: {message}": "Codex cevap vermedi: {message}",
-    # Qt interface (davar_qt.py)
-    "Not moved yet": "Henüz taşınmadı",
-    "Not moved to this interface yet: open Davar.bat to use it.":
-        "Henüz bu arayüze taşınmadı: kullanmak için Davar.bat'ı aç.",
 }

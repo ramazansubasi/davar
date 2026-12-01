@@ -88,3 +88,19 @@ def bind(widget):
     if isinstance(widget, (QPlainTextEdit, QTextEdit)):
         return Bound(widget, widget.toPlainText, lambda v: widget.setPlainText(str(v)), widget.textChanged)
     raise TypeError(f"no binding for {type(widget).__name__}")
+
+
+def bind_choice(widget, choices, value=None):
+    """A fixed list shown by its labels but kept by its meanings, which do not change with the interface
+    language: `choices` is [(meaning, label), ...]. A meaning not in the list keeps the choice made."""
+    widget.clear()
+    for meaning, label in choices:
+        widget.addItem(label, meaning)
+
+    def set_value(meaning):
+        index = widget.findData(meaning)
+        if index >= 0:
+            widget.setCurrentIndex(index)
+    if value is not None:
+        set_value(value)
+    return Bound(widget, widget.currentData, set_value, widget.currentIndexChanged)

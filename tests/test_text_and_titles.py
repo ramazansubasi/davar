@@ -269,7 +269,7 @@ class Translations(unittest.TestCase):
     SOURCES = ["common.py", "roughcut.py", "transcript.py", "dictionary.py", "audio.py", "picture.py",
                "clips.py", "titles.py", "speakers.py", "content.py", "sounds.py", "topics.py", "logo.py", "retakes.py", "rhythm.py", "ai.py",
                "chain.py", "publish.py", "visuals.py", "multicam.py", "gui_logic.py", "davar_gui.pyw",
-               "davar_qt.py"]
+               "davar_qt.py", "qt_windows.py"]
 
     def source_strings(self):
         found = {}

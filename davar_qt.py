@@ -1,8 +1,7 @@
 """davar interface on Qt (PySide6) - pick a workflow on the left, a video at the top, and start.
 
-The Qt interface is being built next to the Tk one (davar_gui.pyw), page by page; until every
-page is here, the ones not yet moved say so and Davar.bat still opens the Tk interface.
-Started with:  pythonw davar_qt.py [video]
+Every page and window of the Tk interface (davar_gui.pyw) is here too; Davar.bat still opens the
+Tk one until the Qt one has been used for a while. Started with:  pythonw davar_qt.py [video]
 
 What needs no window is shared with the Tk interface in gui_logic.py: each page derives from
 its workflow there (AudioWork ...), which holds the name, the settings remembered, the work
@@ -16,6 +15,8 @@ Nothing here makes a QApplication on import, so the tests can load the module wi
 """
 
 import html
+import io
+import json
 import os
 import subprocess
 import sys
@@ -24,22 +25,35 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal  # noqa: E402
-from PySide6.QtGui import QDesktopServices, QFont  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout,  # noqa: E402
-                               QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
-                               QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
-                               QTextEdit, QVBoxLayout, QWidget)
+from PySide6.QtCore import QObject, QSize, Qt, QTimer, QUrl, Signal  # noqa: E402
+from PySide6.QtGui import QDesktopServices, QFont, QPixmap  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame,  # noqa: E402
+                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QMainWindow, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy,
+                               QSlider, QSpinBox, QStackedWidget, QTextEdit, QVBoxLayout, QWidget)
 
+import ai  # noqa: E402
+import chain  # noqa: E402
+import clips  # noqa: E402
+import content  # noqa: E402
 import dictionary  # noqa: E402
 import gui_logic  # noqa: E402
 import i18n  # noqa: E402
+import logo as corner_logo  # noqa: E402
+import multicam  # noqa: E402
+import publish  # noqa: E402
+import rhythm  # noqa: E402
+import roughcut  # noqa: E402
+import titles  # noqa: E402
+import topics  # noqa: E402
 import transcript  # noqa: E402
-from common import VERSION, DavarError  # noqa: E402
-from gui_logic import (ACCENT, BACKGROUND, BORDER, CARD, FIELD, MUTED, PANEL, RED, RED_DARK,  # noqa: E402
-                       SPEECH_LANGUAGES, TEXT, WINDOW)
+import visuals  # noqa: E402
+from common import VERSION, DavarError, format_time, parse_ranges, parse_time, video_info  # noqa: E402
+from gui_logic import (ACCENT, AMBER, BACKGROUND, BORDER, CARD, CUT, FIELD, MUTED, PANEL, RED,  # noqa: E402
+                       RED_DARK, SPEECH_LANGUAGES, TEXT, WINDOW)
 from i18n import _  # noqa: E402
-from qt_settings import Held, bind  # noqa: E402
+from qt_settings import Held, bind, bind_choice  # noqa: E402
+from qt_windows import Player, ReviewWindow, TranscriptWindow  # noqa: E402
 
 REMEMBER_AFTER = 600  # ms: settings are written once the changes stop for this long
 
@@ -84,8 +98,23 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 
 
 def media_types():
-    """The file types offered when choosing a video, as a Qt file dialog filter."""
-    return ";;".join(f"{name} ({patterns})" for name, patterns in gui_logic.media_types())
+    """The file types offered when choosing a video: [(name, "*.mp4 ..."), ...]."""
+    return gui_logic.media_types()
+
+
+def file_filter(types):
+    """[(name, "*.mp4 ..."), ...] as a Qt file dialog filter."""
+    return ";;".join(f"{name} ({patterns})" for name, patterns in types)
+
+
+def clear(layout):
+    """Take everything out of a layout, rows within it too."""
+    while layout.count():
+        item = layout.takeAt(0)
+        if item.widget() is not None:
+            item.widget().deleteLater()
+        elif item.layout() is not None:
+            clear(item.layout())
 
 
 def label(text, name=None, wrap=False):
@@ -151,8 +180,11 @@ class Page(gui_logic.Work, QFrame):
         scroll.setWidget(inner)
         outer.addWidget(scroll, 1)
 
+        self._toggles = []  # (contents, tick) of each card that greys out
         self.build(self.body)
         self.body.addStretch(1)
+        for inside, box in self._toggles:  # what was added to a card after it was made greys out too
+            self._grey(inside, box.get())
         self.take_initial()  # what a fresh page shows
         self.built = True
         for name in self.initial:
@@ -174,6 +206,9 @@ class Page(gui_logic.Work, QFrame):
         """Called in the main window when the work is done; may ask the user something and
         change the result. Returning None means the work was cancelled."""
         return result
+
+    def all_built(self):
+        """Called once every page is built and filled, for what a page reads from the others."""
 
     # --- settings ----------------------------------------------------------------
     def setting(self, name, widget):
@@ -207,8 +242,8 @@ class Page(gui_logic.Work, QFrame):
         layout.addWidget(inside)
         if toggle:
             box = getattr(self, toggle)
-            box.on_change(lambda: self._grey(inside, box.get()))
-            self._grey(inside, box.get())
+            box.on_change(lambda: (self._grey(inside, box.get()), self.refresh_state()))
+            self._toggles.append((inside, box))
         body.addWidget(card)
         return contents
 
@@ -229,24 +264,87 @@ class Page(gui_logic.Work, QFrame):
         layout.addLayout(row)
         return box
 
-    def labelled(self, layout, text, widget, hint=""):
-        """A row: a label, a widget and a hint."""
+    def labelled(self, layout, text, widget, hint="", stretch=False):
+        """A row: a label, a widget and a hint. With `stretch` the widget takes the width left."""
         row = QHBoxLayout()
-        row.addWidget(label(text))
+        name = label(text)
+        name.setMinimumWidth(110)
+        row.addWidget(name)
         row.addSpacing(12)
-        row.addWidget(widget)
+        row.addWidget(widget, 1 if stretch else 0)
         if hint:
             row.addSpacing(12)
-            row.addWidget(label(hint, "cardMuted", wrap=True), 1)
-        else:
+            row.addWidget(label(hint, "cardMuted", wrap=True), 0 if stretch else 1)
+        elif not stretch:
             row.addStretch(1)
+        layout.addLayout(row)
+        return widget
+
+    def seconds_row(self, layout, text, name, low, high, hint, value, step=0.05, decimals=2):
+        """A row for a number of seconds, kept as the setting `name`."""
+        row = QHBoxLayout()
+        name_label = label(text)
+        name_label.setMinimumWidth(170)
+        row.addWidget(name_label)
+        row.addWidget(self.number(name, low, high, step, decimals, value))
+        row.addWidget(label(_("s")))
+        row.addSpacing(14)
+        row.addWidget(label(hint, "cardMuted", wrap=True), 1)
+        layout.addLayout(row)
+
+    def line(self, name, width=None, value=""):
+        """A one-line text box, kept as the setting `name`."""
+        box = QLineEdit(value)
+        if width:
+            box.setFixedWidth(width)
+        return self.setting(name, box)
+
+    def number(self, name, low, high, step, decimals, value):
+        """A number box, kept as the setting `name`."""
+        box = QDoubleSpinBox()
+        box.setRange(low, high)
+        box.setSingleStep(step)
+        box.setDecimals(decimals)
+        box.setValue(value)
+        box.setMinimumWidth(80)
+        return self.setting(name, box)
+
+    def text_area(self, name, lines, mono=False):
+        """A text box of several lines, kept as the setting `name` when one is given."""
+        box = QPlainTextEdit()
+        box.setFont(QFont("Consolas", 9) if mono else QFont("Segoe UI", 11))
+        box.setLineWrapMode(QPlainTextEdit.WidgetWidth if mono else QPlainTextEdit.NoWrap)
+        box.setFixedHeight(int(box.fontMetrics().lineSpacing() * lines + 18))
+        return self.setting(name, box) if name else box
+
+    def choice(self, name, choices, value):
+        """A fixed list shown by its labels, kept as the setting `name` by meaning: [(meaning, label), ...]."""
+        box = QComboBox()
+        box.setMinimumWidth(160)
+        bound = bind_choice(box, choices, value)
+        bound.on_change(self.refresh_state)
+        setattr(self, name, bound)
+        return box
+
+    @staticmethod
+    def button(text, command):
+        button = QPushButton(text)
+        button.clicked.connect(lambda _checked=False: command())
+        return button
+
+    @staticmethod
+    def left(layout, widget):
+        """Put a widget on the left of a row of its own."""
+        row = QHBoxLayout()
+        row.addWidget(widget)
+        row.addStretch(1)
         layout.addLayout(row)
         return widget
 
     def refresh_state(self):
         if not self.ready or not getattr(self, "built", False):  # not while it is being built
             return
-        if self.app.busy:
+        if self.app.busy or self.app.running is not None:  # a job, or a full process between its steps
             self.start_button.setEnabled(False)
             return
         no_video = self.needs_video and not self.app.video.text().strip()
@@ -307,12 +405,9 @@ class AudioPage(gui_logic.AudioWork, Page):
                     "that reaches the microphone of the person who is not speaking."))
 
     def _browse(self):
-        start = self.app.video_path().parent if self.app.video.text().strip() else None
-        types = (_("Audio and video files") + " (*.wav *.mp3 *.m4a *.aac *.ogg *.flac *.mp4 *.mov *.mkv);;"
-                 + _("All files") + " (*.*)")
-        paths, _chosen = QFileDialog.getOpenFileNames(self, _("Choose the separate audio files"),
-                                                      str(start) if start and start.is_dir() else "", types)
-        for path in paths:
+        types = [(_("Audio and video files"), "*.wav *.mp3 *.m4a *.aac *.ogg *.flac *.mp4 *.mov *.mkv"),
+                 (_("All files"), "*.*")]
+        for path in self.app.ask_files(_("Choose the separate audio files"), types):
             self.add(path)
 
     def add(self, path):
@@ -403,8 +498,6 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
         row = QHBoxLayout()
         self.edit_button = QPushButton(_("Edit the text…"))
         self.edit_button.clicked.connect(self._edit_text)
-        self.edit_button.setEnabled(False)  # the transcript window has not been moved to this interface yet
-        self.edit_button.setToolTip(_("Not moved to this interface yet: open Davar.bat to use it."))
         dictionary_button = QPushButton(_("Open the dictionary"))
         dictionary_button.clicked.connect(self._open_dictionary)
         row.addWidget(self.edit_button)
@@ -451,6 +544,7 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
                   "Start will only write the extra files.").format(words=len(saved["words"]), model=saved["model"]))
         else:
             self.saved_status.setText(_("This video has not been transcribed yet."))
+        self.edit_button.setEnabled(bool(saved) and not self.app.busy)
         if not transcript.card_checked():  # Davar looks for it as it starts
             self.card_box.setEnabled(False)
             self.card_status.setText(_("Looking for a graphics card…"))
@@ -464,7 +558,13 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
         return ""
 
     def _edit_text(self):
-        pass  # see missing(): the button stays greyed until the transcript window is moved here
+        saved = self.app.transcript()
+        if saved:
+            window = TranscriptWindow(self.app, saved, self.app.video_path(), self.app.player)
+            window.exec()
+            if window.summary:
+                self.app.log(window.summary)
+            self.refresh_state()
 
     def _open_dictionary(self):
         path = dictionary.dictionary_path()
@@ -486,48 +586,1417 @@ class TranscribePage(gui_logic.TranscribeWork, Page):
 
 
 
-class NotMoved(Page):
-    """A workflow that works in the Tk interface but has not been moved here yet. Its settings
-    are left alone in the settings file, so nothing entered there is lost.
-    Named before its workflow: class RoughCutPage(NotMoved, gui_logic.RoughCutWork)."""
-
-    ready = False
-    general = per_video = ()  # none made here
-
+class RoughCutPage(gui_logic.RoughCutWork, Page):
     def build(self, body):
-        self.card(body, _("Not moved yet"), _("Not moved to this interface yet: open Davar.bat to use it."))
+        g = self.card(body, _("Trim the start, the end and takes in between"),
+                      _("Drops what was recorded before the programme starts and after it ends, and any "
+                        "range in the middle such as a repeated take. Leave a box empty to trim nothing there."))
+        row = QHBoxLayout()
+        row.addWidget(label(_("Programme starts at")))
+        row.addWidget(self.line("keep_from", width=90))
+        row.addSpacing(20)
+        row.addWidget(label(_("Programme ends at")))
+        row.addWidget(self.line("keep_to", width=90))
+        row.addSpacing(14)
+        row.addWidget(label(_("minute:second, e.g. 13:06"), "cardMuted"))
+        row.addStretch(1)
+        g.addLayout(row)
+        self.labelled(g, _("Also remove"), self.line("remove"), stretch=True)
+        row = QHBoxLayout()
+        self.excerpt_button = self.button(_("Show the start and end of the transcript"), self._show_excerpt)
+        row.addWidget(self.excerpt_button)
+        row.addSpacing(12)
+        row.addWidget(label(_("ranges as start-end, separated by commas: 50:46-51:03, 12:00-12:30"), "cardMuted",
+                            wrap=True), 1)
+        g.addLayout(row)
+
+        g = self.card(body, _("Cut silences"), _("Removes the gaps where nobody speaks."), toggle="silence")
+        self.silence.set(True)
+        self.seconds_row(g, _("Shortest silence"), "min_silence", 0.2, 2.0, _("Shorter gaps are left alone"), 0.5)
+        self.seconds_row(g, _("Padding before a word"), "pad_before", 0.0, 0.5,
+                         _("Raise it if word starts are clipped"), 0.10)
+        self.seconds_row(g, _("Padding after a word"), "pad_after", 0.0, 0.5,
+                         _("Raise it if word ends are clipped"), 0.15)
+        row = QHBoxLayout()
+        self.rhythm_button = self.button(_("Take the rhythm of finished episodes…"), self._measure_rhythm)
+        row.addWidget(self.rhythm_button)
+        row.addSpacing(12)
+        row.addWidget(label(_("measures their pauses and sets the three boxes above"), "cardMuted"), 1)
+        g.addLayout(row)
+
+        g = self.card(body, _("Find “uh / um” hesitations"), _("Finds drawn-out thinking sounds from the audio itself."),
+                      toggle="hesitations")
+        self.hesitations.set(True)
+        self.seconds_row(g, _("Shortest hesitation"), "min_hesitation", 0.2, 1.0,
+                         _("Lower it to catch more; wrong candidates increase"), 0.30)
+
+        self.card(body, _("Find coughs and other non-speech sounds"),
+                  _("Coughs, throat clearing, loud breaths and clicks standing between silences. With a "
+                    "transcript, a sound no word was written for is taken as non-speech; without one only "
+                    "the noisy ones can be told apart."), toggle="noises")
+        self.noises.set(True)
+        self.card(body, _("Find throat clearing with the sound model"),
+                  _("Also the throat clearing that runs into speech, which the rule above misses. A sound "
+                    "model picks about 25 likely places an hour; they arrive unticked as “throat clearing? "
+                    "(listen)”, and Show → Non-speech sounds lists them. The model (16 MB) is downloaded "
+                    "once, on first use. It was trained on one programme; it may miss some or pick others."),
+                  toggle="throat")
+        self.card(body, _("Find repeated words and talk about the recording"),
+                  _("From the transcript: a word or a few said twice in a row, a sentence begun again after "
+                    "a pause, and what is said to the crew (“baştan alıyorum”, “bunu keseriz”). They arrive "
+                    "unticked as “repeated words? (listen)” and “talk about the recording? (listen)”, and "
+                    "Show → Repeats and retakes lists them. Speech also repeats on purpose; only you can tell."),
+                  toggle="retakes")
+        self.retakes.set(True)
+
+        g = self.card(body, _("Filler words"),
+                      _("The speaker's verbal habits. Separate with commas: you know, like, I mean"))
+        g.addWidget(self.line("fillers"))
+        self.transcript_status = label("", "cardMuted", wrap=True)
+        g.addWidget(self.transcript_status)
+
+        g = self.card(body, _("Move closer to the speaker (hides jump cuts)"),
+                      _("As with a second camera: during a long answer the picture moves closer to the speaker, "
+                        "in quick exchanges it stays on everyone. Inside a long answer the framing changes now "
+                        "and then, at the cut that jumps most; other cuts keep their framing. Who speaks is "
+                        "found from the transcript; who sits where is taken from the Titles page."), toggle="punch")
+        self.labelled(g, _("Closer framing"), self.number("closeup", 105, 140, 1, 0, round(roughcut.CLOSE_UP * 100)),
+                      _("percent of the picture; above 130 the picture grows soft"))
+        self.labelled(g, _("Change inside a long answer every"),
+                      self.number("every", 15, 120, 5, 0, roughcut.CHANGE_EVERY), _("seconds"))
+        self.seating = label("", "cardMuted", wrap=True)
+        g.addWidget(self.seating)
+        self.punch.set(False)
+
+        g = self.card(body, _("Applying"))
+        for name, text, hint, on in (
+                ("ask", _("Show me the candidates before cutting"),
+                 _("Hesitations and filler words arrive in a list; you can listen and change "
+                   "their ticks. When off, only the confident ones are cut."), True),
+                ("review_file", _("Also write a review timeline"),
+                 _("A second timeline showing the cut candidates with one second before and "
+                   "after each, for checking inside Resolve."), False),
+                ("mark_joins", _("Mark the joins to listen to"),
+                 _("A marker on the timeline wherever a cut goes through a word of the transcript "
+                   "with sound at the join, where a word may be clipped. The log lists them too."), True)):
+            g.addWidget(self.setting(name, QCheckBox(text)))
+            getattr(self, name).set(on)
+            hint_label = label(hint, "cardMuted", wrap=True)
+            hint_label.setContentsMargins(26, 0, 0, 0)
+            g.addWidget(hint_label)
+
+    def _measure_rhythm(self):
+        """Measure the pauses of finished episodes chosen by the user and set the silence boxes."""
+        paths = self.app.ask_files(_("Choose finished episodes"), media_types())
+        if not paths:
+            return
+        self.rhythm_button.setEnabled(False)
+        self.app.log(_("Measuring the rhythm of {n} episodes…").format(n=len(paths)))
+
+        def done(outcome):
+            self.rhythm_button.setEnabled(True)
+            if "error" in outcome:
+                self.app.log(_("Failed: {message}").format(message=outcome["error"]), error=True)
+                return
+            r = outcome["result"]
+            self.silence.set(True)
+            self.min_silence.set(r["min_silence"])
+            self.pad_before.set(r["pad_before"])
+            self.pad_after.set(r["pad_after"])
+            self.app.log(rhythm.report(r), tall=True)
+        self.app.in_background(lambda: rhythm.measure(paths), done)
+
+    def _trimming(self):
+        return any(getattr(self, name).get().strip() for name in ("keep_from", "keep_to", "remove"))
+
+    def _show_excerpt(self):
+        """Write the first and last lines of the transcript to the log, to help choose trim times."""
+        saved = self.app.transcript()
+        if not saved:
+            return
+        rows = transcript.lines(saved["words"], language=saved.get("language", "tr"))
+        head, tail = rows[:10], rows[-22:] if len(rows) > 32 else rows[10:]
+
+        def show(part):
+            return "\n".join(f"{format_time(b):>9}  {text}" for b, _e, text in part)
+        self.app.log(_("Start of the transcript:") + "\n" + show(head) + "\n\n"
+                     + _("End of the transcript:") + "\n" + show(tail), tall=True)
+
+    def _filler_list(self):
+        return [f.strip() for f in self.fillers.get().split(",") if f.strip()]
+
+    def missing(self):
+        saved = self.app.transcript()
+        self.transcript_status.setText(
+            _("Transcript found: hesitations will be checked against it and filler words can be searched.")
+            if saved else _("No transcript for this video: hesitations are found from the audio only and "
+                            "filler words cannot be searched."))
+        self.excerpt_button.setEnabled(bool(saved))
+        self.seating.setText(self._seating_text())
+        if self._filler_list() and not saved:
+            return _("Run Transcribe first to use filler words")
+        if self.punch.get() and not saved:
+            return _("Run Transcribe first to move closer to the speaker")
+        if not (self.silence.get() or self.hesitations.get() or self.noises.get()
+                or self._filler_list() or self._trimming()):
+            return _("Tick at least one thing to cut")
+        return ""
+
+    def _seated(self):
+        """The speakers written on the Titles page, in the order they first speak: (name, place)."""
+        try:
+            people = titles.parse_people(self.app.page(TitlesPage)._rows())
+        except DavarError:
+            people = []
+        return [(person["name"], person["position"]) for person in people]
+
+    def _seating_text(self):
+        seated = self._seated()
+        if not seated:
+            return _("No speakers are written on the Titles page: two are assumed, and the closer framing "
+                     "stays in the middle. Write them there as Name | Title | left to move toward the speaker.")
+        names = {"left": _("left"), "right": _("right")}
+        return _("Speakers from the Titles page: {list}").format(list=", ".join(
+            f"{name} ({names.get(place, _('middle'))})" for name, place in seated))
+
+    def read_settings(self):
+        video = self.app.video_path()
+        saved = self.app.transcript()
+        seated = self._seated()
+        return dict(
+            output=self.app.output_folder() / (video.stem + "_cut.fcpxml"),
+            review=self.review_file.get(), ask=self.ask.get(), mark_joins=self.mark_joins.get(),
+            close_up=float(self.closeup.get()) / 100 if self.punch.get() else None,
+            places=[place for _name, place in seated], speakers=len(seated) or 2,
+            every=float(self.every.get()),
+            analysis=dict(
+                video=video, silence=self.silence.get(), hesitations=self.hesitations.get(),
+                noises=self.noises.get(), throat=self.throat.get(), retakes=self.retakes.get() and bool(saved),
+                min_silence=float(self.min_silence.get()), pad_before=float(self.pad_before.get()),
+                pad_after=float(self.pad_after.get()), min_hesitation=float(self.min_hesitation.get()),
+                words=saved["words"] if saved else None, filler_words=self._filler_list(),
+                language=saved.get("language", "tr") if saved else "tr",
+                keep_from=parse_time(self.keep_from.get()) if self.keep_from.get().strip() else None,
+                keep_to=parse_time(self.keep_to.get()) if self.keep_to.get().strip() else None,
+                remove=parse_ranges(self.remove.get())),
+        )
+
+    def review(self, state):
+        """Show the list of candidates; True when Apply was pressed. The tests answer it themselves."""
+        window = ReviewWindow(self.app, state, self.app.player)
+        window.exec()
+        return window.approved
+
+    def finish(self, result):
+        state, settings = result["state"], result["settings"]
+        if settings["ask"] and state["candidates"]:
+            if not self.review(state):
+                return None
+        return roughcut.apply(state, output=settings["output"], review=settings["review"],
+                              close_up=settings["close_up"], places=settings["places"],
+                              speakers=settings["speakers"], every=settings["every"],
+                              mark_joins=settings["mark_joins"])
 
 
-class FullProcessPage(NotMoved, gui_logic.FullProcessWork):
-    pass
+class TitlesPage(gui_logic.TitlesWork, Page):
+    def build(self, body):
+        g = self.card(body, _("Speakers"),
+                      _("One person per line: Name | Title. The title is optional. "
+                        "A separate file is written for each person. To put one name elsewhere than "
+                        "the others, add its place on the screen, as the viewer sees it (left, centre, "
+                        "right): Name | Title | right"), toggle="names_on")
+        self.names_on.set(True)
+        self.people = self.text_area("speakers", 4)
+        g.addWidget(self.people)
+
+        g = self.card(body, _("Place them on the timeline"),
+                      _("Write the speakers in the order they first speak. Davar listens for who speaks when "
+                        "and puts each name on the track above the video, a few seconds after that person "
+                        "first speaks. It needs the transcript. To choose the moment yourself, add the time "
+                        "in the video to the line: Name | Title | 0:41"), toggle="timeline")
+        self.timeline.set(True)
+        self.timeline_note = label("", wrap=True)
+        g.addWidget(self.timeline_note)
+
+        g = self.card(body, _("Look"))
+        row = QHBoxLayout()
+        row.addWidget(label(_("Time on screen")))
+        row.addWidget(self.number("duration", 2, 30, 0.5, 1, 6.0))
+        row.addWidget(label(_("s") + "      " + _("Opens in half a second, fades out at the end"), "cardMuted"), 1)
+        g.addLayout(row)
+        self.labelled(g, _("Place"), self.choice("spot", (("left", _("Bottom left")), ("centre", _("Bottom centre")),
+                                                          ("right", _("Bottom right"))), "left"),
+                      _("For the names whose line gives no place of its own"))
+        self.size_note = label("", "cardMuted")
+        g.addWidget(self.size_note)
+
+        g = self.card(body, _("Topic titles"),
+                      _("A title for the question or the subject, at the bottom of the picture with the logo "
+                        "on the right. One per line: time | headline. The time is on the Rough Cut timeline; "
+                        "each title opens a few seconds later, and waits if a name is on screen. A line of "
+                        "its own under the headline can be added: time | headline | line."), toggle="topics_on")
+        self.topic_box = self.text_area("topic_rows", 6)
+        g.addWidget(self.topic_box)
+        self.chapters_button = self.button(_("Take the chapters of Content Analysis"), self._take_chapters)
+        self.left(g, self.chapters_button)
+        self.labelled(g, _("Tab"), self.line("tag"),
+                      _("the name of the programme; empty: the one written on Content Analysis"), stretch=True)
+        self.labelled(g, _("Line under it"), self.line("topic_line"),
+                      _("e.g. GUEST: NAME · TITLE; the same on every title"), stretch=True)
+        self.labelled(g, _("Time on screen"), self.number("topic_duration", 3, 30, 0.5, 1, topics.DURATION))
+        self.topic_note = label("", "cardMuted", wrap=True)
+        g.addWidget(self.topic_note)
+        self.topics_on.set(False)
+
+        g = self.card(body, _("Logo and colour"),
+                      _("The channel's logo and colour. The logo is shown on the topic titles and the thumbnail, and "
+                        "if you like in a corner of the picture from the start to the end."))
+        row = QHBoxLayout()
+        row.addWidget(label(_("Logo file")))
+        row.addSpacing(12)
+        row.addWidget(self.line("logo"), 1)
+        row.addWidget(self.button(_("Choose"), self._choose_logo))
+        g.addLayout(row)
+        g.addWidget(self.setting("logo_on", QCheckBox(_("Put it in a corner of the picture, from the start to the end"))))
+        self.labelled(g, _("Corner"), self.choice("corner", (("top right", _("Top right")), ("top left", _("Top left")),
+                                                             ("bottom right", _("Bottom right")),
+                                                             ("bottom left", _("Bottom left"))), "top right"))
+        self.labelled(g, _("Width"), self.number("logo_size", 3, 40, 1, 0, corner_logo.SIZE),
+                      _("percent of the picture's width"))
+        self.labelled(g, _("Colour"), self.line("colour", width=100, value="#E30613"),
+                      _("of the name and topic titles, the clips' kicker and cover, and the thumbnail's "
+                        "band; example #E30613"))
+
+    def _topic_lines(self):
+        return [x for x in self.topic_box.toPlainText().splitlines() if x.strip()]
+
+    def _content_file(self, video):
+        try:
+            return self.app.output_folder() / (video.stem + "_content.json")
+        except DavarError:
+            return None
+
+    def _take_chapters(self):
+        """Fill the box with the on-screen titles Content Analysis wrote for the chapters."""
+        video = self._video()
+        path = self._content_file(video) if video else None
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8")) if path and path.is_file() else {}
+        except ValueError:
+            saved = {}
+        found = saved.get("topics") or [chapter for chapter in saved.get("chapters", [])[1:]]
+        if not found:
+            self.app.log(_("No chapters yet: write the texts on the Content Analysis page first."), error=True)
+            return
+        self.topic_rows.set("\n".join(f"{content.clock(at)} | {topics.upper(title)}" for at, title in found))
+        self.topics_on.set(True)
+        self.refresh_state()
+
+    def _choose_logo(self):
+        path = self.app.ask_file(_("Choose the logo"), [(_("Pictures"), "*.png *.jpg *.jpeg *.webp"),
+                                                        (_("All files"), "*.*")])
+        if path:
+            self.logo.set(os.path.normpath(path))
+
+    def _programme(self):
+        return self.app.page(ContentAnalysisPage).programme.get().strip()
+
+    def _rows(self):
+        return [x for x in self.people.toPlainText().splitlines() if x.strip()]
+
+    def _video(self):
+        video = self.app.video_path()
+        return video if self.app.video.text().strip() and video.is_file() else None
+
+    def missing(self):
+        video = self._video()
+        self.size_note.setText(_("The size and frame rate are taken from the selected video.") if video
+                               else _("No video selected: made at 1920x1080, 30 frames per second."))
+        self.timeline_note.setText(self._timeline_note(video))
+        path = self._content_file(video) if video else None
+        self.chapters_button.setEnabled(bool(path and path.is_file()) and self.topics_on.get())
+        logo = self.logo.get().strip()
+        self.topic_note.setText(
+            _("The logo file was not found.") if logo and not Path(logo).is_file()
+            else "" if gui_logic.font_ok() else _("Montserrat is not in {folder}; a common bold font will be used.").format(
+                folder=topics.BRAND / "fonts"))
+        names, topic_rows = self.names_on.get() and self._rows(), self.topics_on.get() and self._topic_lines()
+        if not names and not topic_rows and not self.logo_on.get():
+            return _("Write at least one name or one topic")
+        if (topic_rows or self.logo_on.get()) and not video:
+            return _("Choose a video at the top first")
+        if self.logo_on.get() and not (logo and Path(logo).is_file()):
+            return _("Choose the logo file")
+        if not names:
+            return ""
+        if not video and not self.app.folder.text().strip():
+            return _("Choose an output folder to make one without a video")
+        try:
+            untimed = any(person["time"] is None for person in titles.parse_people(self._rows()))
+        except DavarError:
+            untimed = False  # a line that cannot be read is explained in the log when Start is pressed
+        if self.timeline.get() and video and untimed and not self.app.transcript():
+            return _("Run Transcribe first, or give each name a time")
+        return ""
+
+    def _timeline_note(self, video):
+        """Say where the names will go, so that nothing is written unexpectedly."""
+        if not video:
+            return _("No video selected: the names are made but not placed.")
+        try:
+            cut = self.app.output_folder() / (video.stem + "_cut.fcpxml")
+        except DavarError:
+            return ""
+        if cut.is_file():
+            return _("They will be added to the Rough Cut timeline of this video: {name}").format(name=cut.name)
+        return _("This video has no Rough Cut timeline yet, so a timeline of the whole video will be "
+                 "written. Run Rough Cut first to get the names on the cut.")
+
+    def read_settings(self):
+        video = self._video()
+        saved = self.app.transcript() if video else None
+        names = self.names_on.get() and self._rows()
+        topic_rows = self.topics_on.get() and self._topic_lines()
+        if names:
+            titles.parse_people(self._rows())  # a line that cannot be read stops here, with its reason
+        if topic_rows:
+            topics.parse_topics(topic_rows)
+        logo = self.logo.get().strip()
+        return dict(
+            names=dict(rows=self._rows(), video=video, folder=self.app.output_folder(),
+                       duration=float(self.duration.get()), colour=self.colour.get(), position=self.spot.get(),
+                       timeline=self.timeline.get() and video is not None,
+                       words=saved["words"] if saved else None,
+                       language=saved.get("language", "tr") if saved else "tr") if names else None,
+            topics=dict(rows=topic_rows, tag=self.tag.get().strip() or self._programme(),
+                        line=self.topic_line.get(), video=video, folder=self.app.output_folder(),
+                        duration=float(self.topic_duration.get()), colour=titles.parse_colour(self.colour.get()),
+                        logo=logo if logo and Path(logo).is_file() else None) if topic_rows else None,
+            corner=dict(video=video, logo=logo, corner=self.corner.get(), size=float(self.logo_size.get()),
+                        folder=self.app.output_folder()) if self.logo_on.get() else None)
 
 
-class RoughCutPage(NotMoved, gui_logic.RoughCutWork):
-    pass
+class SocialClipsPage(gui_logic.SocialClipsWork, Page):
+    def build(self, body):
+        self.candidates, self.ticks = [], []  # Content Analysis's clips, with their ticks
+
+        g = self.card(body, _("Candidates of Content Analysis"),
+                      _("The clips Content Analysis suggests, with their ranges fitted to whole sentences. "
+                        "Tick the ones to make: Start then makes them one after the other, with the texts the AI "
+                        "wrote and the extras below, as “Clip 1 - …”. Fill in puts one in the boxes below, "
+                        "to change it and make it alone."))
+        row = QHBoxLayout()
+        row.addWidget(self.button(_("Take the candidates"), self._take_candidates))
+        row.addSpacing(12)
+        self.ticked_status = label("", "cardMuted")
+        row.addWidget(self.ticked_status, 1)
+        g.addLayout(row)
+        holder = QWidget()
+        self.candidate_rows = QVBoxLayout(holder)
+        self.candidate_rows.setContentsMargins(0, 0, 0, 0)
+        g.addWidget(holder)
+
+        g = self.card(body, _("Range and framing"))
+        row = QHBoxLayout()
+        row.addWidget(label(_("From")))
+        row.addWidget(self.line("start", width=90))
+        row.addSpacing(20)
+        row.addWidget(label(_("To")))
+        row.addWidget(self.line("end", width=90))
+        row.addSpacing(14)
+        row.addWidget(label(_("minute:second, e.g. 13:06"), "cardMuted"))
+        row.addStretch(1)
+        g.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(label(_("Framing")))
+        row.addSpacing(12)
+        row.addWidget(label(_("left"), "cardMuted"))
+        slider = QSlider(Qt.Horizontal)
+        slider.setRange(0, 100)
+        slider.setValue(50)
+        slider.setFixedWidth(220)
+        row.addWidget(self.setting("horizontal", slider))
+        row.addWidget(label(_("right") + "     " + _("move it if the speaker is not in the centre"), "cardMuted"))
+        row.addStretch(1)
+        g.addLayout(row)
+        g.addWidget(self.setting("follow", QCheckBox(_("Follow whoever speaks"))))
+        hint = label(_("For two people filmed together in one wide shot: the frame cuts to whoever is speaking. "
+                       "Who speaks when is taken from the transcript, where they sit from the picture; the "
+                       "slider above is used when the picture does not tell."), "cardMuted", wrap=True)
+        hint.setContentsMargins(24, 0, 0, 0)
+        g.addWidget(hint)
+
+        g = self.card(body, _("Texts"), _("A line left empty is not written."))
+        for text, name in ((_("Kicker"), "kicker"), (_("Headline line 1"), "headline1"),
+                           (_("Headline line 2"), "headline2")):
+            self.labelled(g, text, self.line(name), stretch=True)
+
+        g = self.card(body, _("Extras"))
+        self.check_row(g, "subtitles", _("Add subtitles"),
+                       _("Burns the speech into the video (uses the transcript when there is one). "
+                         "They cannot be corrected afterwards; read them first."), True)
+        self.check_row(g, "cover", _("Add an intro cover"),
+                       _("Puts a 2.5 second cover showing the kicker and headline at the start."), False)
+        self.check_row(g, "use_cut", _("Apply the Rough Cut's cuts"),
+                       _("Leaves out the silences and hesitations it cut; the times above stay those of the video."),
+                       True)
+
+    def _ticked(self):
+        return [dict(clip, n=n) for n, (clip, tick) in enumerate(zip(self.candidates, self.ticks), 1) if tick.get()]
+
+    def _take_candidates(self):
+        if not self.app.video.text().strip() or not self.app.video_path().is_file():
+            self.app.log(_("Choose a video at the top first"), error=True)
+            return
+        video = self.app.video_path()
+        try:
+            found = content.clip_candidates(video, self.app.output_folder())
+        except DavarError as e:
+            self.app.log(_("Failed: {message}").format(message=e), error=True)
+            return
+        if not found:
+            self.app.log(_("This video has no social clip candidates yet: run Content Analysis first."), error=True)
+            return
+        words = (self.app.transcript() or {}).get("words")
+        for clip in found:
+            clip["start"], clip["end"] = clips.fit_to_sentences(words, clip["start"], clip["end"])
+        clear(self.candidate_rows)
+        self.candidates, self.ticks = found, []
+        for n, clip in enumerate(found, 1):
+            box = QCheckBox(f"{n}. {format_time(clip['start'])} - {format_time(clip['end'])}  "
+                            f"({clip['end'] - clip['start']:.0f} {_('s')})  {' '.join(clip['lines'])}")
+            box.setChecked(True)
+            tick = bind(box)
+            tick.on_change(self.refresh_state)
+            self.ticks.append(tick)
+            line = QHBoxLayout()
+            line.addWidget(box, 1)
+            line.addWidget(self.button(_("Fill in"), lambda _checked=False, clip=clip: self._fill_in(clip)))
+            self.candidate_rows.addLayout(line)
+            if clip["why"]:
+                why = label(clip["why"], "cardMuted", wrap=True)
+                why.setContentsMargins(24, 0, 0, 0)
+                self.candidate_rows.addWidget(why)
+        self.app.log(_("{n} social clip candidates taken from Content Analysis; their ranges are fitted to "
+                       "whole sentences.").format(n=len(found)))
+        self.refresh_state()
+
+    def _fill_in(self, clip):
+        self.start.set(format_time(clip["start"]))
+        self.end.set(format_time(clip["end"]))
+        lines = list(clip["lines"]) + ["", ""]
+        self.headline1.set(lines[0])
+        self.headline2.set(lines[1])
+        for tick in self.ticks:  # the boxes are made now, not the ticked candidates
+            tick.set(False)
+
+    def missing(self):
+        ticked = self._ticked()
+        self.ticked_status.setText(_("{n} ticked: Start makes them").format(n=len(ticked)) if ticked else "")
+        if (self.follow.get() and self.app.video.text().strip() and self.app.video_path().is_file()
+                and not self.app.transcript()):
+            return _("Run Transcribe first")
+        if ticked:
+            return ""
+        if not self.start.get().strip() or not self.end.get().strip():
+            return _("Write the start and end time")
+        if self.cover.get() and not (self.kicker.get().strip() or self.headline1.get().strip()
+                                     or self.headline2.get().strip()):
+            return _("Write a headline or a kicker for the intro cover")
+        return ""
+
+    def _colour(self):
+        """The colour set on the Titles page, for the kicker and the cover."""
+        return titles.parse_colour(self.app.page(TitlesPage).colour.get())
+
+    def read_settings(self):
+        video = self.app.video_path()
+        saved = self.app.transcript() or {}
+        common = dict(kicker=self.kicker.get(), colour=self._colour(), horizontal=float(self.horizontal.get()) / 100,
+                      subtitles=self.subtitles.get(), cover=self.cover.get(), words=saved.get("words"),
+                      follow=self.follow.get(),
+                      language=saved.get("language", i18n.load_settings().get("speech_language", "tr")),
+                      parts=self._cut_parts(video) if self.use_cut.get() else None,
+                      cameras=self._cut_cameras(video) if self.use_cut.get() else None)
+        if self._ticked():
+            return dict(video=video, folder=self.app.output_folder(), candidates=self._ticked(), **common)
+        return dict(video=video, output=self.app.output_folder() / (video.stem + "_vertical.mp4"),
+                    start=self.start.get(), end=self.end.get(),
+                    headline=[self.headline1.get(), self.headline2.get()], **common)
+
+    def _timeline(self, video):
+        return roughcut.read_timeline(self.app.output_folder() / (video.stem + "_cut.fcpxml"), video,
+                                      video_info(video))
+
+    def _cut_parts(self, video):
+        """The parts of the video's Rough Cut timeline, or None when it has none."""
+        known = self._timeline(video)
+        return known["parts"] if known else None
+
+    def _cut_cameras(self, video):
+        """The other cameras Multicam Edit placed on the video's Rough Cut timeline that show a speaker: a
+        camera showing everyone, cut down to the vertical frame, would show a small face."""
+        known = self._timeline(video)
+        return [o for o in known["overlays"] if roughcut.is_camera(o) and not o.get("wide")] if known else None
 
 
-class MultiCamPage(NotMoved, gui_logic.MultiCamWork):
-    pass
+class MultiCamPage(gui_logic.MultiCamWork, Page):
+    def build(self, body):
+        self.main_role = gui_logic.Setting(multicam.WIDE)
+        self.main_role.on_change(lambda _value: self._show_roles())
+        # [path, role, size]: role is multicam.WIDE or the number of a speaker, as text; size is multicam.FILL
+        # or how much the picture is enlarged, in percent (100: the whole picture, fitted into the frame)
+        self.files = []
+        self.cameras = Held(lambda: [f"{path}|{role}|{size}" for path, role, size in self.files], self._set_cameras)
+        self._shapes = {}  # file -> (width, height), read once
+
+        g = self.card(body, _("The video at the top"),
+                      _("The main camera: its sound is the programme's sound, and its picture is shown whenever no "
+                        "other camera is. Usually the wide shot."))
+        self.main_box = QComboBox()
+        self.main_box.setMinimumWidth(240)
+        self.main_box.activated.connect(lambda _i: self._main_chosen())
+        self.labelled(g, _("It shows"), self.main_box)
+
+        g = self.card(body, _("The other cameras"),
+                      _("Their files, filmed at the same time; a camera split into several files can be added as "
+                        "several. Davar finds where each belongs by its sound, so its microphone must have been "
+                        "on. Say what each shows: one speaker, or everyone. The speakers are named on the Titles "
+                        "page, in the order they first speak."))
+        row = QHBoxLayout()
+        self.listbox = QListWidget()
+        self.listbox.setObjectName("files")
+        self.listbox.setFixedHeight(110)
+        self.listbox.itemSelectionChanged.connect(self._selected)
+        row.addWidget(self.listbox, 1)
+        buttons = QVBoxLayout()
+        buttons.addWidget(self.button(_("Add…"), self._browse))
+        buttons.addWidget(self.button(_("Remove"), self._remove))
+        buttons.addStretch(1)
+        row.addLayout(buttons)
+        g.addLayout(row)
+        self.role_box = QComboBox()
+        self.role_box.setMinimumWidth(240)
+        self.role_box.activated.connect(lambda _i: self._role_chosen())
+        self.labelled(g, _("The chosen camera shows"), self.role_box)
+        row = QHBoxLayout()
+        self.fill_box = QCheckBox(_("Fill the frame"))
+        self.fill_box.setChecked(True)
+        self.fill_box.clicked.connect(lambda _checked: self._fill_chosen())
+        row.addWidget(self.fill_box)
+        row.addSpacing(18)
+        row.addWidget(label(_("Size")))
+        self.size_box = QDoubleSpinBox()
+        self.size_box.setRange(50, 400)
+        self.size_box.setDecimals(1)
+        self.size_box.setValue(100.0)
+        self.size_box.editingFinished.connect(self._size_chosen)
+        row.addWidget(self.size_box)
+        row.addWidget(label("%"))
+        row.addStretch(1)
+        g.addLayout(row)
+        g.addWidget(label(_("For the chosen camera. A picture of another shape than the video at the top (a phone's, "
+                            "say) leaves bands where that video shows through. Fill the frame enlarges it until none "
+                            "show, cutting off its edges. Untick it to set the size yourself: 100% shows the whole "
+                            "picture. The video at the top is never changed."), "cardMuted", wrap=True))
+        self.cameras_note = label("", "cardMuted", wrap=True)
+        g.addWidget(self.cameras_note)
+
+        g = self.card(body, _("Shots"),
+                      _("A reply shorter than a second and a half does not cut. The first five seconds and the last "
+                        "three show everyone, and so does an exchange too quick for its shots."))
+        self.seconds_row(g, _("Shortest shot"), "shortest", 1.5, 6, _("a shorter one joins the one before it"),
+                         multicam.SHORTEST, step=0.5, decimals=1)
+        self.seconds_row(g, _("Longest on one speaker"), "longest", 8, 60, _("then everyone is shown for a moment"),
+                         multicam.LONGEST, step=0.5, decimals=1)
+        self.seconds_row(g, _("Everyone shown for"), "rest", 2, 8, _("when a speaker has been shown that long"),
+                         multicam.BREAK, step=0.5, decimals=1)
+        g.addWidget(self.setting("reactions", QCheckBox(_("Every other time, show the listener instead"))))
+        self.reactions.set(True)
+        hint = label(_("for two and a half seconds, on the camera of whoever listens; with no wide shot, "
+                       "every time"), "cardMuted", wrap=True)
+        g.addWidget(hint)
+
+    def all_built(self):
+        self._show_roles()
+
+    # --- what a camera shows ---------------------------------------------------
+    def _people(self):
+        return self.app.page(ContentAnalysisPage)._people()
+
+    def _names(self):
+        """The speakers' names, in the order they first speak, when they can be told that way: names are
+        matched to voices by that order, so with fewer than two names (an interviewer off camera, say,
+        not written on the Titles page) the first name may be given to the wrong voice."""
+        names = [name for name, _title in self._people()]
+        return names if len(names) >= 2 else []
+
+    def _roles(self):
+        """(role, label) choices: everyone, then each speaker by name."""
+        names = self._names()
+        choices = [(multicam.WIDE, _("Everyone (the wide shot)"))]
+        for n in range(max(len(names), 2)):
+            choices.append((str(n), names[n] if n < len(names) else
+                            (_("Whoever speaks first") if n == 0 else _("Whoever speaks second") if n == 1
+                             else _("Speaker {n}").format(n=n + 1))))
+        return choices
+
+    def _label(self, role):
+        return dict(self._roles()).get(role, role)
+
+    def _chosen_rows(self):
+        return sorted(self.listbox.row(item) for item in self.listbox.selectedItems())
+
+    def _show_roles(self):
+        chosen = self._chosen_rows()
+        labels = [text for _role, text in self._roles()]
+        for box in (self.main_box, self.role_box):
+            box.blockSignals(True)
+            box.clear()
+            box.addItems(labels)
+            box.blockSignals(False)
+        self.main_box.setCurrentText(self._label(self.main_role.get()))
+        self.listbox.blockSignals(True)
+        self.listbox.clear()
+        for path, role, size in self.files:
+            self.listbox.addItem(f"{Path(path).name}   —   {self._label(role)}   —   {self._size_text(path, size)}")
+        for i in chosen:
+            if i < self.listbox.count():
+                self.listbox.item(i).setSelected(True)
+        self.listbox.blockSignals(False)
+        self._selected()
+
+    def _main_chosen(self):
+        chosen = dict((text, role) for role, text in self._roles()).get(self.main_box.currentText(), multicam.WIDE)
+        self.main_role.set(chosen)
+        self.refresh_state()
+        self.app.remember_soon()
+
+    def _selected(self):
+        chosen = self._chosen_rows()
+        if chosen:
+            self.role_box.setCurrentText(self._label(self.files[chosen[0]][1]))
+        self._show_size()
+
+    # --- how large a camera's picture is shown ---------------------------------
+    def _fill_percent(self, path):
+        """How large `path`'s picture must be shown to fill the frame of the video at the top, in percent;
+        None when either cannot be read."""
+        try:
+            shapes = []
+            for file in (str(self.app.video_path()), str(path)):
+                if file not in self._shapes:
+                    info = video_info(file)
+                    self._shapes[file] = (info["width"], info["height"])
+                width, height = self._shapes[file]
+                shapes.append({"width": width, "height": height})
+            return 100 * roughcut.fill_zoom(shapes[1], shapes[0])
+        except (DavarError, OSError, KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None
+
+    def _size_text(self, path, size):
+        if size == multicam.FILL:
+            percent = self._fill_percent(path) if self.app.video.text().strip() else None
+            return (_("fills the frame ({size:.1f}%)").format(size=percent) if percent is not None
+                    else _("fills the frame"))
+        return _("size {size:.1f}%").format(size=float(size))
+
+    def _show_size(self):
+        """Show the size of the first chosen camera; with none chosen there is nothing to set."""
+        chosen = self._chosen_rows()
+        if not chosen:
+            self.fill_box.setEnabled(False)
+            self.size_box.setEnabled(False)
+            return
+        path, _role, size = self.files[chosen[0]]
+        self.fill_box.setEnabled(True)
+        self.fill_box.setChecked(size == multicam.FILL)
+        percent = self._fill_percent(path) if size == multicam.FILL else float(size)
+        self.size_box.setValue(round(percent, 1) if percent is not None else 100.0)
+        self.size_box.setEnabled(size != multicam.FILL)
+
+    def _change_sizes(self, size):
+        for i in self._chosen_rows():
+            self.files[i][2] = size
+        self._show_roles()
+        self.cameras.changed()
+
+    def _fill_chosen(self):
+        """Ticked: filled. Unticked: the size it had while filling, from where the user changes it."""
+        self._change_sizes(multicam.FILL if self.fill_box.isChecked() else self._read_size())
+
+    def _size_chosen(self):
+        if not self.fill_box.isChecked() and self._chosen_rows():
+            self._change_sizes(self._read_size())
+
+    def _read_size(self):
+        return round(min(max(float(self.size_box.value()), 10.0), 1000.0), 1)
+
+    def _role_chosen(self):
+        role = dict((text, role) for role, text in self._roles()).get(self.role_box.currentText())
+        chosen = self._chosen_rows()
+        if role is None or not chosen:
+            return
+        for i in chosen:
+            self.files[i][1] = role
+        self._show_roles()
+        self.cameras.changed()
+
+    # --- the files -------------------------------------------------------------
+    def _browse(self):
+        for path in self.app.ask_files(_("Choose the other cameras' files"), media_types()):
+            self.add(path)
+
+    def add(self, path, role=None):
+        path = str(Path(os.path.normpath(path)))
+        if any(path == known for known, _role, _size in self.files):
+            return
+        if role is None:  # the next speaker without a camera, else everyone
+            taken = {r for _p, r, _s in self.files} | {self.main_role.get()}
+            role = next((r for r, _text in self._roles()[1:] if r not in taken), multicam.WIDE)
+        self.files.append([path, role, multicam.FILL])
+        self._show_roles()
+        self.cameras.changed()
+
+    def _remove(self):
+        for i in reversed(self._chosen_rows()):
+            del self.files[i]
+        self.listbox.clearSelection()
+        self._show_roles()
+        self.cameras.changed()
+
+    def _set_cameras(self, lines):
+        self.files = []
+        for line in lines:  # "file|role|size"; earlier, "file|role"
+            path, role, size = (str(line).split("|") + ["", ""])[:3]
+            try:
+                size = multicam.FILL if size in ("", multicam.FILL) else float(size)
+            except ValueError:
+                size = multicam.FILL
+            if path and Path(path).is_file():
+                self.files.append([path, role or multicam.WIDE, size])
+        self._show_roles()
+
+    def missing(self):
+        self._show_roles()
+        names = [text for role, text in self._roles()[1:]
+                 if role != self.main_role.get() and role not in {r for _p, r, _s in self.files}]
+        self.cameras_note.setText(_("No camera shows {names}: while they speak the picture stays on the "
+                                    "video at the top.").format(names=", ".join(names))
+                                  if self.files and names else "")
+        if not self.app.transcript():
+            return _("Run Transcribe first")
+        if not self.files:
+            return _("Add at least one camera file")
+        for path, _role, _size in self.files:
+            if not Path(path).is_file():
+                return _("{file} is not found").format(file=Path(path).name)
+        if all(role == self.main_role.get() for _path, role, _size in self.files):
+            return _("Every camera shows the same as the video at the top")
+        return ""
+
+    def read_settings(self):
+        saved = self.app.transcript()
+        main = self.main_role.get()
+        return dict(video=self.app.video_path(), folder=self.app.output_folder(),
+                    cameras=[(Path(path), multicam.WIDE if role == multicam.WIDE else int(role),
+                              multicam.FILL if size == multicam.FILL else float(size) / 100)
+                             for path, role, size in self.files],
+                    words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
+                    main=multicam.WIDE if main == multicam.WIDE else int(main),
+                    speakers_count=max(len(self._people()), 2), shortest=float(self.shortest.get()),
+                    longest=float(self.longest.get()), rest=float(self.rest.get()), reactions=self.reactions.get(),
+                    names=self._names())
 
 
-class ContentAnalysisPage(NotMoved, gui_logic.ContentAnalysisWork):
-    pass
+class ContentAnalysisPage(gui_logic.ContentAnalysisWork, Page):
+    def build(self, body):
+        self.program = gui_logic.Setting("claude")  # the AI program asked, a key of ai.PROGRAMS
+        self.program.on_change(lambda _value: self.refresh_state())
+
+        g = self.card(body, _("1. Prepare the prompt"),
+                      _("Start writes the transcript with its times on the Rough Cut timeline and who says "
+                        "what, and copies it. The speakers and their titles are taken from the Titles page. "
+                        "The text goes to the AI service you paste it into."))
+        for text, name, hint in ((_("Programme"), "programme", _("e.g. the name of the series")),
+                                 (_("Channel"), "channel", ""),
+                                 (_("Notes"), "notes", _("anything the AI should know: the date, the subject, a spelling"))):
+            self.labelled(g, text, self.line(name), hint, stretch=True)
+        self.prompt_status = label("", "cardMuted", wrap=True)
+        g.addWidget(self.prompt_status)
+        row = QHBoxLayout()
+        self.direct_box = self.setting("direct", QCheckBox(_("Ask straight away:")))
+        self.direct.set(True)
+        row.addWidget(self.direct_box)
+        self.program_box = QComboBox()
+        self.program_box.setMinimumWidth(140)
+        self.program_box.activated.connect(lambda _i: self.program.set(
+            next((k for k, v in ai.PROGRAMS.items() if v == self.program_box.currentText()), "claude")))
+        row.addWidget(self.program_box)
+        row.addStretch(1)
+        g.addLayout(row)
+        self.direct_status = label("", "cardMuted", wrap=True)
+        g.addWidget(self.direct_status)
+        self.copy_button = self.button(_("Copy the prompt again"), self._copy_again)
+        self.left(g, self.copy_button)
+
+        g = self.card(body, _("2. Paste the answer"),
+                      _("Copy the AI chat's whole answer, paste it here and press Write the texts. The texts are "
+                        "written next to the video, ready for YouTube Studio."))
+        self.answer = self.text_area(None, 7, mono=True)
+        g.addWidget(self.answer)
+        row = QHBoxLayout()
+        row.addWidget(self.button(_("Write the texts"), self._write_texts))
+        row.addWidget(self.button(_("Clear"), self.answer.clear))
+        row.addStretch(1)
+        g.addLayout(row)
+
+    def _prompt_path(self):
+        try:
+            return self.app.output_folder() / (self.app.video_path().stem + "_prompt.txt")
+        except DavarError:
+            return None
+
+    def _people(self):
+        try:
+            people = titles.parse_people(self.app.page(TitlesPage)._rows())
+        except DavarError:
+            people = []
+        return [(person["name"], person["title"]) for person in people]
+
+    def missing(self):
+        video = self.app.video.text().strip() and self.app.video_path().is_file()
+        prompt = self._prompt_path() if video else None
+        people = self._people()
+        self.prompt_status.setText(_("Speakers from the Titles page: {list}").format(
+            list=", ".join(name for name, _title in people)) if people
+            else _("No speakers are written on the Titles page; the lines will not say who speaks."))
+        self.copy_button.setEnabled(prompt is not None and prompt.is_file())
+        found = ai.installed()
+        program = self.chosen_program()
+        self.direct_box.setEnabled(bool(found))
+        self.program_box.blockSignals(True)
+        self.program_box.clear()
+        self.program_box.addItems([ai.name(key) for key in found])
+        self.program_box.setCurrentText(ai.name(program) if program else "")
+        self.program_box.setEnabled(len(found) > 1)
+        self.program_box.blockSignals(False)
+        self.direct_status.setText(
+            _("Claude Code writes the texts with your Claude subscription, in a few minutes. It is sent what "
+              "you would paste into a chat: the transcript and the notes. The first time, sign in to it: "
+              "type claude in a terminal and then /login.") if program == "claude" else
+            _("Codex writes the texts with your ChatGPT subscription, in a few minutes. It is sent what you "
+              "would paste into a chat: the transcript and the notes. The first time, sign in to it: type "
+              "codex login in a terminal.") if program == "codex" else
+            _("Neither Claude Code nor Codex is installed on this computer, so the prompt is copied for an AI "
+              "chat. They are the command-line programs of Anthropic (claude.com/product/claude-code) and "
+              "OpenAI (Codex CLI)."))
+        if video and not self.app.transcript():
+            return _("Run Transcribe first")
+        return ""
+
+    def read_settings(self):
+        saved = self.app.transcript()
+        return dict(video=self.app.video_path(), folder=self.app.output_folder(),
+                    words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
+                    programme=self.programme.get(), channel=self.channel.get(), notes=self.notes.get(),
+                    people=self._people(), direct=self.direct.get() and self.chosen_program() is not None,
+                    program=self.chosen_program())
+
+    def chosen_program(self):
+        """The AI program to ask (a key of ai.PROGRAMS), or None when none is installed. Visual Assets asks
+        the same one."""
+        return ai.chosen(self.program.get())
+
+    def finish(self, result):
+        if result.get("answer_text"):  # shown in box 2, where it can be changed and written again
+            self.answer.setPlainText(result["answer_text"])
+        if result.get("texts"):
+            result["output"] = result["texts"]["output"]
+        else:
+            self.app.copy(result["prompt"])
+        return result
+
+    def _copy_again(self):
+        path = self._prompt_path()
+        if path is not None and path.is_file():
+            self.app.copy(path.read_text(encoding="utf-8"))
+            self.app.log(_("The prompt is copied again: {path}").format(path=path))
+
+    def _write_texts(self):
+        if not self.app.video.text().strip() or not self.app.video_path().is_file():
+            self.app.log(_("Choose a video at the top first"), error=True)
+            return
+        saved = self.app.transcript()
+        try:
+            result = content.finish(self.app.video_path(), self.answer.toPlainText() + "\n", self.app.output_folder(),
+                                    saved.get("language", "tr") if saved else "tr")
+        except DavarError as e:
+            self.app.log(_("Failed: {message}").format(message=e), error=True)
+            return
+        self.app.last_output = result["output"]
+        self.app.folder_button.setEnabled(True)
+        self.app.log(content.report_texts(result))
 
 
-class TitlesPage(NotMoved, gui_logic.TitlesWork):
-    pass
+class VisualAssetsPage(gui_logic.VisualAssetsWork, Page):
+    def build(self, body):
+        g = self.card(body, _("1. Suggestions"),
+                      _("The first Start asks which places, people, documents, institutions and events named in "
+                        "the talk a picture could show, and when. They are listed next to the video "
+                        "(<video>_visuals.txt) and a folder is made for the pictures (<video>_visuals). The "
+                        "speakers, who are left out, come from the Titles page."))
+        self.direct_box = self.setting("direct", QCheckBox(_("Ask straight away, as chosen on the Content Analysis page")))
+        self.direct.set(True)
+        g.addWidget(self.direct_box)
+        self.direct_status = label("", "cardMuted", wrap=True)
+        g.addWidget(self.direct_status)
+        g.addWidget(self.setting("ask_again", QCheckBox(_("Ask again, though suggestions are already written"))))
+        self.suggest_status = label("", "cardMuted", wrap=True)
+        g.addWidget(self.suggest_status)
+        row = QHBoxLayout()
+        self.list_button = self.button(_("Open the list"), lambda: self._open("list"))
+        self.folder_button = self.button(_("Open the pictures' folder"), lambda: self._open("pictures"))
+        row.addWidget(self.list_button)
+        row.addWidget(self.folder_button)
+        row.addStretch(1)
+        g.addLayout(row)
+        g.addWidget(label(_("Without Claude Code or Codex the prompt is copied: paste it into an AI chat, and its "
+                            "whole answer here."), "cardMuted", wrap=True))
+        self.answer = self.text_area(None, 4, mono=True)
+        g.addWidget(self.answer)
+        self.left(g, self.button(_("Read the answer"), self._read_answer))
+
+        g = self.card(body, _("2. Pictures"),
+                      _("Put a picture or a piece of footage for a suggestion in the folder, named by its number: "
+                        "03.jpg, 03 town hall.png or 03.mp4. One line per picture: time | picture | subject. The "
+                        "time is on the Rough Cut timeline; the picture is the number of a suggestion or the path "
+                        "of a file. Start places those whose picture is there, and leaves the rest waiting. "
+                        "Footage is placed as it is, from its start, without its sound."))
+        self.rows_box = self.text_area("visual_rows", 8)
+        g.addWidget(self.rows_box)
+        self.left(g, self.button(_("Take the suggestions"), self._take_suggestions))
+        self.pictures_status = label("", "cardMuted", wrap=True)
+        g.addWidget(self.pictures_status)
+
+        g = self.card(body, _("Look"),
+                      _("Full screen, cut in and out; or in a white-edged box beside the speaker, fading in and "
+                        "out, so that they are still seen. The picture zooms in slowly; one of another shape, such "
+                        "as a document, is shown whole over a blurred copy of itself. The clips are written next to "
+                        "the timeline (visual_01_….mp4, or .mov for a box)."))
+        row = QHBoxLayout()
+        row.addWidget(label(_("Place")))
+        row.addWidget(self.choice("placement", (("full", _("Full screen")),
+                                                ("beside", _("In a box, on the listener's side")),
+                                                ("right", _("In a box on the right")),
+                                                ("left", _("In a box on the left"))), "full"))
+        row.addSpacing(24)
+        row.addWidget(label(_("Time on screen")))
+        row.addWidget(self.number("seconds", 3, 12, 0.5, 1, visuals.SECONDS))
+        row.addWidget(label(_("s")))
+        row.addStretch(1)
+        g.addLayout(row)
+
+    def _rows(self):
+        return [x for x in self.rows_box.toPlainText().splitlines() if x.strip()]
+
+    def _paths(self):
+        try:
+            return visuals.paths(self.app.video_path(), self.app.output_folder())
+        except DavarError:
+            return None
+
+    def _open(self, what):
+        where = self._paths()
+        if where is not None and where[what].exists():
+            self.app.open_path(where[what])
+
+    def _take_suggestions(self):
+        try:
+            found = visuals.load(self.app.video_path(), self.app.output_folder())
+        except DavarError as e:
+            self.app.log(_("Failed: {message}").format(message=e), error=True)
+            return
+        if not found:
+            self.app.log(_("No suggestions yet: press Start to ask for them."), error=True)
+            return
+        self.visual_rows.set(visuals.suggestion_rows(found))
+
+    def missing(self):
+        where = self._paths() if self.app.video_path().is_file() else None
+        program = self._program()
+        self.direct_box.setEnabled(bool(program))
+        self.direct_status.setText(
+            _("{program} lists them with your own subscription, in a few minutes. It is sent the transcript.").format(
+                program=ai.name(program)) if program else
+            _("Neither Claude Code nor Codex is installed on this computer, so the prompt is copied for an AI chat."))
+        if where is None:
+            return ""
+        try:
+            found = visuals.load(self.app.video_path(), self.app.output_folder())
+        except DavarError:
+            found = []
+        self.suggest_status.setText(_("{n} suggestions are written.").format(n=len(found)) if found
+                                    else _("No suggestions yet."))
+        for button, path in ((self.list_button, where["list"]), (self.folder_button, where["pictures"])):
+            button.setEnabled(path.exists())
+        try:
+            rows = visuals.parse_rows(self._rows(), where["pictures"])
+        except DavarError as e:
+            self.pictures_status.setText(str(e))
+            return _("A line of the pictures cannot be read")
+        self.pictures_status.setText(_("Pictures found: {found} of {lines}").format(
+            found=sum(1 for row in rows if row["picture"] is not None), lines=len(rows)) if rows else "")
+        if not found and not rows and not self.app.transcript():
+            return _("Run Transcribe first")
+        return ""
+
+    def _people(self):
+        return self.app.page(ContentAnalysisPage)._people()
+
+    def _program(self):
+        """The AI program chosen on the Content Analysis page, or None when none is installed."""
+        return self.app.page(ContentAnalysisPage).chosen_program()
+
+    def asks(self):
+        """Whether Start asks for suggestions (else it only places the pictures)."""
+        where = self._paths()
+        return self.ask_again.get() or where is None or not where["json"].is_file()
+
+    def read_settings(self):
+        saved = self.app.transcript()
+        return dict(video=self.app.video_path(), folder=self.app.output_folder(),
+                    words=saved["words"] if saved else None, language=saved.get("language", "tr") if saved else "tr",
+                    people=self._people(), ask=self.asks(), direct=self.direct.get() and self._program() is not None,
+                    program=self._program(),
+                    rows=self._rows(), seconds=float(self.seconds.get()), placement=self.placement.get())
+
+    def finish(self, result):
+        if "rows" in result:
+            self.visual_rows.set(result["rows"])
+            self.ask_again.set(False)
+        if "written" in result and "suggested" not in result:
+            self.app.copy(result["written"]["prompt"])
+        return result
+
+    def _read_answer(self):
+        if not self.app.video.text().strip() or not self.app.video_path().is_file():
+            self.app.log(_("Choose a video at the top first"), error=True)
+            return
+        saved = self.app.transcript()
+        try:
+            result = visuals.finish(self.app.video_path(), self.answer.toPlainText() + "\n",
+                                    saved["words"] if saved else None, self.app.output_folder(),
+                                    saved.get("language", "tr") if saved else "tr")
+        except DavarError as e:
+            self.app.log(_("Failed: {message}").format(message=e), error=True)
+            return
+        self.visual_rows.set(visuals.suggestion_rows(result["suggestions"]))
+        self.app.log(visuals.report_suggestions(result))
 
 
-class VisualAssetsPage(NotMoved, gui_logic.VisualAssetsWork):
-    pass
+def pixmap(picture, width=None):
+    """A Pillow image as a Qt picture, `width` pixels wide when given."""
+    buffer = io.BytesIO()
+    if width:
+        picture = picture.resize((width, round(width * picture.height / picture.width)))
+    picture.convert("RGB").save(buffer, "PNG")
+    shown = QPixmap()
+    shown.loadFromData(buffer.getvalue())
+    return shown
 
 
-class SocialClipsPage(NotMoved, gui_logic.SocialClipsWork):
-    pass
+class PublishPage(gui_logic.PublishWork, Page):
+    def build(self, body):
+        self.found = None  # (video, frames) of the last look for frames
+        self.known = None  # (content file, its time, what it holds)
+
+        g = self.card(body, _("Title and thumbnail text"),
+                      _("The suggestions of Content Analysis: choose one or write your own."))
+        self.title_box = self.editable("title")
+        self.text_box = self.editable("thumb_text")
+        self.labelled(g, _("Title"), self.title_box, _("at most 100 characters"), stretch=True)
+        self.labelled(g, _("Thumbnail text"), self.text_box, _("a few words"), stretch=True)
+
+        g = self.card(body, _("Frame"),
+                      _("Start looks for sharp, still frames around the moments Content Analysis chose for the "
+                        "thumbnail and the starts of its chapters and clips, and draws the thumbnail on the best. "
+                        "Click another frame and press Start again."))
+        holder = QWidget()
+        self.frames_box = QGridLayout(holder)
+        self.frames_box.setContentsMargins(0, 0, 0, 0)
+        self.left(g, holder)
+        row = QHBoxLayout()
+        row.addWidget(label(_("Time in the video")))
+        row.addWidget(self.line("thumb_time", width=110))
+        row.addSpacing(12)
+        row.addWidget(label(_("empty: the best frame"), "cardMuted"))
+        row.addWidget(self.button(_("Look again"), self._look_again))
+        row.addStretch(1)
+        g.addLayout(row)
+
+        g = self.card(body, _("Thumbnail"),
+                      _("1280x720 and under 2 MB, as YouTube asks. The text stands low in the picture, below the "
+                        "faces, on its calmer side; the last line is on a band of the colour of the Titles page."))
+        self.check_row(g, "logo_on", _("Logo in the corner"), _("the logo chosen on the Titles page"), True)
+        self.preview = QLabel()
+        self.left(g, self.preview)
+
+    def editable(self, name):
+        box = QComboBox()
+        box.setEditable(True)
+        box.setMinimumWidth(320)
+        return self.setting(name, box)
+
+    def _saved(self):
+        """What Content Analysis wrote for the selected video, or None."""
+        try:
+            path = publish.content_file(self.app.video_path(), self.app.output_folder())
+            if not path.is_file():
+                return None
+            stamp = path.stat().st_mtime
+            if self.known is None or self.known[:2] != (path, stamp):
+                self.known = (path, stamp, publish.load(self.app.video_path(), self.app.output_folder()))
+            return self.known[2]
+        except (DavarError, OSError):
+            return None
+
+    def missing(self):
+        video = self.app.video_path()
+        if not video.is_file():
+            return ""
+        if self.found and self.found[0] != video:
+            self._show_frames(None)
+        saved = self._saved()
+        if saved is None:
+            return _("Run Content Analysis first")
+        titles_found, texts_found = list(saved.get("titles") or []), publish.suggestions(saved)
+        for box, values in ((self.title_box, titles_found), (self.text_box, texts_found)):
+            if [box.itemText(i) for i in range(box.count())] != values:
+                text = box.currentText()
+                box.blockSignals(True)
+                box.clear()
+                box.addItems(values)
+                box.setEditText(text)
+                box.blockSignals(False)
+        if not self.title.get().strip() and titles_found:
+            self.title.set(titles_found[0])
+        if not self.thumb_text.get().strip() and texts_found:
+            self.thumb_text.set(texts_found[0])
+        return ""
+
+    def forget(self):
+        """Leave the texts and the frame to be taken anew from what Content Analysis has just written."""
+        for name in ("title", "thumb_text", "thumb_time"):
+            getattr(self, name).set("")
+        self._show_frames(None)
+
+    def _look_again(self):
+        self.thumb_time.set("")
+        self._show_frames(None)
+        self.app.log(_("Press Start to look for frames again."))
+
+    def read_settings(self):
+        video = self.app.video_path()
+        moment = self.thumb_time.get().strip()
+        page = self.app.page(TitlesPage)
+        logo = page.logo.get().strip() if self.logo_on.get() else ""
+        saved = self.app.transcript()
+        return dict(video=video, folder=self.app.output_folder(), text=self.thumb_text.get(), title=self.title.get(),
+                    moment=parse_time(moment) if moment else None,
+                    frames=self.found[1] if self.found and self.found[0] == video else None,
+                    colour=page.colour.get(), logo=logo if logo and Path(logo).is_file() else None,
+                    language=saved.get("language", "tr") if saved else "tr")
+
+    def finish(self, result):
+        self.found = (self.app.video_path(), result["frames"])
+        self.thumb_time.set(format_time(result["moment"]))
+        self.title.set(result["title"])
+        self.thumb_text.set(result["text"])
+        self._show_frames(result["frames"])
+        self.preview.setPixmap(QPixmap(str(result["thumbnail"])).scaled(
+            480, 270, Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        return result
+
+    def _show_frames(self, frames):
+        """Show the frames to choose from (None: none), the chosen one framed in red."""
+        clear(self.frames_box)
+        if frames is None:
+            self.found = None
+            self.preview.clear()
+            return
+        chosen = self.thumb_time.get().strip()
+        try:
+            at = parse_time(chosen) if chosen else None
+        except DavarError:
+            at = None
+        for n, frame in enumerate(frames):
+            near = at is not None and abs(frame["time"] - at) < 0.3
+            cell = QVBoxLayout()
+            shown = QPushButton()
+            shown.setObjectName("frame")
+            shown.setIcon(pixmap(frame["picture"], self.SHOWN_WIDTH))
+            shown.setIconSize(QSize(self.SHOWN_WIDTH, round(self.SHOWN_WIDTH * frame["picture"].height
+                                                            / frame["picture"].width)))
+            shown.setStyleSheet(f"border: 3px solid {RED if near else CARD}; padding: 0; background: {CARD};")
+            shown.setCursor(Qt.PointingHandCursor)
+            shown.clicked.connect(lambda _checked=False, frame=frame: self._choose(frame))
+            cell.addWidget(shown)
+            cell.addWidget(label(format_time(frame["time"]), "cardMuted"))
+            self.frames_box.addLayout(cell, n // 3, n % 3)
+
+    def _choose(self, frame):
+        self.thumb_time.set(format_time(frame["time"]))
+        if self.found:
+            found = self.found
+            self._show_frames(found[1])
+            self.found = found
 
 
-class PublishPage(NotMoved, gui_logic.PublishWork):
-    pass
+class FullProcessPage(gui_logic.FullProcessWork, Page):
+    def build(self, body):
+        self.marks = {}
+        self.run_state = None
+        self.fresh_content = False  # whether Content Analysis ran in this run
+        g = self.card(body, _("Steps"),
+                      _("Untick a step to leave it out. A step that cannot run (no transcript, nothing set on "
+                        "its page) is skipped and the rest go on; when the audio, the picture or the "
+                        "transcript fails, the rest stop, as they work on what it makes."))
+        grid = QGridLayout()
+        grid.setColumnStretch(1, 1)
+        for row, (key, hint) in enumerate(self.STEPS):
+            page = next(p for p in PAGES if p.key == key)
+            box = self.setting("do_" + key, QCheckBox(f"{gui_logic.page_number(page, PAGES):02d}  " + _(page.name)))
+            box.setChecked(key in self.ON)
+            grid.addWidget(box, row, 0)
+            grid.addWidget(label(_(hint), "cardMuted", wrap=True), row, 1)
+            self.marks[key] = label("")
+            grid.addWidget(self.marks[key], row, 2, Qt.AlignRight)
+        g.addLayout(grid)
+
+        g = self.card(body, _("While it runs"),
+                      _("Nothing is asked: the Rough Cut cuts only what it is sure of (the candidates it is unsure "
+                        "of stay in; open the Rough Cut page later to go through them), the Titles take the "
+                        "chapters Content Analysis has just written, and Social Clips makes all of its candidates. "
+                        "The log keeps what each step did, and a summary comes at the end."))
+        self.stop_button = self.button(_("Stop after this step"), self._stop)
+        self.stop_button.setEnabled(False)
+        self.left(g, self.stop_button)
+
+    def _chosen(self):
+        return [key for key, _hint in self.STEPS if getattr(self, "do_" + key).get()]
+
+    def missing(self):
+        if not self._chosen():
+            return _("Tick at least one step")
+        return ""
+
+    def refresh_state(self):
+        super().refresh_state()
+        if hasattr(self, "stop_button"):
+            self.stop_button.setEnabled(self.run_state is not None and not self.run_state.stopping)
+
+    def _pages(self):
+        return {page.key: page for page in self.app.pages}
+
+    def _start(self):
+        self.run_state = chain.Run(self._chosen())
+        self.fresh_content = False
+        for key in self.marks:
+            self._mark(key, _("waiting") if key in self.run_state.steps else "", MUTED)
+        self.app.running = self.run_state
+        self.app.on_job_end = self._job_ended
+        self.app.log(_("Full process started: {steps}.").format(
+            steps=", ".join(_(self._pages()[key].name) for key in self.run_state.steps)))
+        self._next()
+
+    def _stop(self):
+        if self.run_state is not None:
+            self.run_state.stop()
+            self.app.log(_("The full process stops once this step has ended."))
+            self.refresh_state()
+
+    def _mark(self, key, text, colour=TEXT):
+        self.marks[key].setText(text)
+        self.marks[key].setStyleSheet(f"color: {colour};")
+
+    def _next(self):
+        run = self.run_state
+        key = run.next()
+        if key is None:
+            self._end()
+            return
+        page = self._pages()[key]
+        self._mark(key, _("running"), ACCENT)
+        try:
+            reason = self._prepare(key, page)
+            settings = None if reason else page.read_settings()
+        except ValueError:
+            note = _("a number box holds something that is not a number")
+        except DavarError as e:
+            note = str(e)
+        else:
+            note = None
+        if note is not None:
+            self.app.log(_("Failed: {message}").format(message=f"{_(page.name)}: {note}"), error=True)
+            self._ended(key, "failed", note)
+            return
+        if reason:
+            self._ended(key, "skipped", reason)
+            return
+        if key == "rough_cut":
+            settings["ask"] = False  # nobody is there to go through the list
+        self.app.start_job(page, settings, step=(run.position, len(run.steps)))
+
+    def _prepare(self, key, page):
+        """Make a page ready to run unattended; returns why it cannot run, or ""."""
+        if page.needs_video and not (self.app.video.text().strip() and self.app.video_path().is_file()):
+            return _("Choose a video at the top first")
+        if key == "titles" and page.topics_on.get():
+            path = page._content_file(self.app.video_path())
+            if path and path.is_file() and (self.fresh_content or not page._topic_lines()):
+                page._take_chapters()
+        if key == "social_clips":
+            for tick in page.ticks:  # only the candidates found now are made
+                tick.set(False)
+            if not self.app.transcript():
+                return _("Run Transcribe first")
+            page._take_candidates()
+            if not page._ticked():
+                return _("Content Analysis suggested no clips")
+        if key == "multicam" and not page.files:
+            return _("no other cameras are set for this video")
+        if key == "visuals" and page.asks() and not (page.direct.get() and page._program() is not None):
+            return _("it needs Claude Code or Codex to run unattended")
+        if key == "publish" and self.fresh_content:
+            page.forget()  # the texts and the frame come from what Content Analysis has just written
+        return page.missing()
+
+    def _job_ended(self, page, outcome, note=""):
+        if self.run_state is None or page.key not in self.run_state.steps:
+            return
+        if page.key == "content" and outcome == "done":
+            self.fresh_content = True
+        self._ended(page.key, outcome, note)
+
+    def _ended(self, key, outcome, note=""):
+        colours = {"done": "#7FD18B", "failed": CUT, "skipped": AMBER, "nothing": AMBER}
+        words = {"done": _("done"), "nothing": _("nothing written"), "skipped": _("skipped"), "failed": _("failed")}
+        self._mark(key, words[outcome], colours[outcome])
+        if outcome == "skipped":
+            self.app.log(_("{workflow} skipped: {reason}").format(workflow=_(self._pages()[key].name), reason=note))
+        self.run_state.ended(key, outcome, note)
+        QTimer.singleShot(300, self._next)
+
+    def _end(self):
+        run, self.run_state = self.run_state, None
+        for key in run.left():
+            self._mark(key, _("did not run"), MUTED)
+        self.app.running = None
+        self.app.on_job_end = None
+        self.app.log(run.report({key: _(page.name) for key, page in self._pages().items()}), tall=True)
+        self.app.overall.setText(_("Finished"))
+        self.app._refresh_pages()
 
 
 PAGES = [FullProcessPage, AudioPage, PicturePage, TranscribePage, RoughCutPage, MultiCamPage, ContentAnalysisPage,
@@ -553,6 +2022,9 @@ class App(QMainWindow):
         self.resize(*WINDOW)
         self.setMinimumSize(960, 520)
         self.busy = False
+        self.running = None  # the full process under way (see FullProcessPage)
+        self.on_job_end = None  # told how each job ended: (page, "done" / "nothing" / "failed", note)
+        self.player = Player()  # for listening in the Rough Cut list and the transcript editor
         self.job_page = None
         self.last_output = None
         self.pages = []
@@ -615,6 +2087,8 @@ class App(QMainWindow):
             old.deleteLater()
         self.menu.setCurrentRow(self.shown)
         self._recall()
+        for page in self.pages:
+            page.all_built()
         self.log(_("Davar is ready. Choose a video, then a workflow on the left."))
 
     def _header(self):
@@ -731,7 +2205,7 @@ class App(QMainWindow):
         self.video.setText(str(video))
         self.memory.inherit = False
 
-    def remember_soon(self):
+    def remember_soon(self, *_value):
         """Something changed: write the settings shortly, once, however fast the changes come."""
         if not self.memory.restoring:
             self._pending.start(REMEMBER_AFTER)
@@ -772,10 +2246,52 @@ class App(QMainWindow):
             raise DavarError(_("output folder not found: {path}").format(path=folder))
         return folder
 
-    def _choose_video(self):
+    def _start_folder(self):
+        """Where a file dialog opens: the folder of the video, when there is one."""
         start = self.video_path().parent if self.video.text().strip() else None
-        path, _chosen = QFileDialog.getOpenFileName(self, _("Choose a video"),
-                                                    str(start) if start and start.is_dir() else "", media_types())
+        return str(start) if start and start.is_dir() else ""
+
+    def ask_files(self, title, types):
+        """Files the user chooses; `types` is [(name, "*.mp4 ..."), ...]."""
+        paths, _chosen = QFileDialog.getOpenFileNames(self, title, self._start_folder(), file_filter(types))
+        return paths
+
+    def ask_file(self, title, types):
+        path, _chosen = QFileDialog.getOpenFileName(self, title, self._start_folder(), file_filter(types))
+        return path
+
+    def copy(self, text):
+        QApplication.clipboard().setText(text)
+
+    def open_path(self, path):
+        """Open a file or folder with the program the system uses for it."""
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def page(self, page_class):
+        return next(p for p in self.pages if isinstance(p, page_class))
+
+    def in_background(self, work, done):
+        """Run `work()` in a thread, then `done(outcome)` in the window: outcome holds "result" or "error"."""
+        outcome = {}
+        signal = Job(self)  # kept by the window until the work is done
+
+        def run():
+            try:
+                outcome["result"] = work()
+            except DavarError as e:
+                outcome["error"] = str(e)
+            except Exception as e:  # shown in the log, like the errors of a workflow
+                outcome["error"] = _("Unexpected error: {kind}: {message}").format(kind=type(e).__name__, message=e)
+            signal.failed.emit("")
+
+        def finished(_message):
+            signal.deleteLater()
+            done(outcome)
+        signal.failed.connect(finished)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _choose_video(self):
+        path = self.ask_file(_("Choose a video"), media_types())
         if path:
             self.video.setText(os.path.normpath(path))
 
@@ -788,8 +2304,10 @@ class App(QMainWindow):
         for page in self.pages:
             page.refresh_state()
 
-    def log(self, text, error=False):
-        """Add a time-stamped entry to the log."""
+    def log(self, text, error=False, tall=False):
+        """Add a time-stamped entry to the log. `tall` makes room for a long entry."""
+        if tall:
+            self.log_box.setFixedHeight(220)
         clock = f'<span style="color:{MUTED}">{time.strftime("%H:%M:%S")}</span>&nbsp;&nbsp;'
         body = html.escape(text.strip()).replace("\n", "<br>" + "&nbsp;" * 10)
         if error:
@@ -801,19 +2319,27 @@ class App(QMainWindow):
         return self.log_box.toPlainText()
 
     # --- background work -----------------------------------------------------------
-    def start_job(self, page, settings):
-        """Run a page's work in the background; its news comes back through self.job's signals."""
+    def start_job(self, page, settings, step=None):
+        """Run a page's work in the background; its news comes back through self.job's signals.
+        `step` is (n, count) for a step of the full process: the progress bar then shows the whole process."""
         self.busy = True
         self.job_page = page
+        self.log_box.setFixedHeight(120)  # back to normal after a tall entry
         self.last_output = None
         self.folder_button.setEnabled(False)
         self.bar.setValue(0)
         self._refresh_pages()
         self.log(_("{workflow} started.").format(workflow=_(page.name)))
 
+        def report(pct, msg):
+            if step:
+                n, count = step
+                pct, msg = (n * 100 + pct) / count, f"{n + 1}/{count}  {_(page.name)}: {msg}"
+            self.job.progress.emit(float(pct), str(msg))
+
         def work():
             try:
-                result = page.run(settings, lambda pct, msg: self.job.progress.emit(float(pct), str(msg)))
+                result = page.run(settings, report)
                 self.job.done.emit(page, result)
             except DavarError as e:
                 self.job.failed.emit(str(e))
@@ -828,12 +2354,14 @@ class App(QMainWindow):
 
     def _done(self, page, result):
         self.busy = False
+        outcome, note = "done", ""
         try:
             result = page.finish(result)
         except DavarError as e:
-            result = None
+            result, note = None, str(e)
             self.log(_("Failed: {message}").format(message=e), error=True)
         if result is None:
+            outcome = "failed" if note else "nothing"
             self.bar.setValue(0)
             self.log(_("{workflow}: nothing was written.").format(workflow=_(page.name)))
             self.overall.setText(_("Ready"))
@@ -842,14 +2370,19 @@ class App(QMainWindow):
             self.log(page.result_text(result))
             self.overall.setText(_("Finished"))
             self.folder_button.setEnabled(True)
-        self._refresh_pages()
+        self._ended(outcome, note)
 
     def _failed(self, message):
         self.busy = False
         self.bar.setValue(0)
         self.log(_("Failed: {message}").format(message=message), error=True)
         self.overall.setText(_("Ready"))
+        self._ended("failed", message)
+
+    def _ended(self, outcome, note):
         self._refresh_pages()
+        if self.on_job_end is not None:
+            self.on_job_end(self.job_page, outcome, note)
 
     def _open_folder(self):
         if not self.last_output:
@@ -864,7 +2397,11 @@ class App(QMainWindow):
 def main():
     application = QApplication(sys.argv)
     window = App(sys.argv)
-    window.show()
+    screen = application.primaryScreen().availableGeometry()
+    if screen.width() < WINDOW[0] or screen.height() < WINDOW[1]:  # a laptop, or enlarged text: fill the screen
+        window.showMaximized()
+    else:
+        window.show()
     return application.exec()
 
 

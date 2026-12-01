@@ -40,6 +40,7 @@ You need:
 - **numpy** and **Pillow**
 - **faster-whisper** (for Transcribe and automatic subtitles)
 - **OpenCV** (`opencv-python`, for locking the frame in Picture)
+- **PySide6** (the window, on Qt)
 
 ```bash
 pip install -r requirements.txt
@@ -56,6 +57,8 @@ winget install Gyan.FFmpeg
 ### With the window
 
 Double-click `Davar.bat`. Choose the video (and an output folder if you like) at the top, pick a workflow on the left, tick the settings and press **Start**. Progress and results appear in the log at the bottom. Dropping a video onto `Davar.bat` opens the window with that video selected.
+
+The window is built on Qt (PySide6). The earlier one, built on Tk, is kept for a while: `Davar-Tk.bat` opens it, with the same settings.
 
 **Settings are remembered.** Nothing has to be entered twice, and there is nothing to save or open:
 

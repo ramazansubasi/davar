@@ -274,5 +274,218 @@ class Jobs(QtTest):
         self.assertEqual(window.memory.owner, str(made))
 
 
+def save_transcript(video, words, language="tr"):
+    """A transcript of `video` as Transcribe would have saved it."""
+    import json
+    import transcript
+    record = {"version": transcript.VERSION, "video": transcript._identity(video), "words": words,
+              "model": "small", "language": language}
+    transcript.transcript_path(video).write_text(json.dumps(record), encoding="utf-8")
+
+
+WORDS = [["Merhaba", 1.0, 1.4], ["herkese.", 1.4, 2.0], ["Bugün", 8.0, 8.4], ["tuzda", 8.4, 8.9],
+         ["konuşacağız.", 8.9, 9.6]]
+
+
+class EveryPage(QtTest):
+    def test_each_page_makes_the_settings_it_names(self):
+        """What gui_logic says a page remembers is there on the Qt page, and reads back as it was set."""
+        window = self.window()
+        for page in window.pages:
+            with self.subTest(page.key):
+                self.assertEqual(set(page.initial), set(page.general + page.per_video))
+                page.set_values(page.initial)
+                self.assertEqual(page.values(page.general + page.per_video), page.initial)
+
+    def test_every_page_can_be_shown_and_says_why_it_cannot_start(self):
+        window = self.window()
+        window.video.setText(str(self.video))
+        for index, page in enumerate(window.pages):
+            with self.subTest(page.key):
+                window.show_page(index)
+                page.refresh_state()
+                self.assertEqual(page.start_button.isEnabled(), not page.status.text())
+
+    def test_pages_read_what_the_others_hold(self):
+        """The speakers are written once, on the Titles page; Content Analysis, Multicam and Rough Cut read them."""
+        window = self.window()
+        window.video.setText(str(self.video))
+        self.page(window, "titles").speakers.set("Ayşe Yılmaz | Başkan | left\nAli Demir | Gazeteci | right")
+        content_page = self.page(window, "content")
+        content_page.refresh_state()
+        self.assertIn("Ayşe Yılmaz, Ali Demir", content_page.prompt_status.text())
+        multicam_page = self.page(window, "multicam")
+        multicam_page.refresh_state()
+        self.assertEqual([multicam_page.main_box.itemText(i) for i in range(multicam_page.main_box.count())],
+                         ["Everyone (the wide shot)", "Ayşe Yılmaz", "Ali Demir"])
+        rough = self.page(window, "rough_cut")
+        rough.refresh_state()
+        self.assertIn("Ayşe Yılmaz (left)", rough.seating.text())
+
+    def test_a_choice_is_remembered_by_its_meaning(self):
+        """The place of the names is kept as "right", whatever the language shows it as."""
+        window = self.window()
+        self.page(window, "titles").spot.set("right")
+        window.language_box.setCurrentText(i18n.LANGUAGES["tr"])
+        window._change_language()
+        titles_page = self.page(window, "titles")
+        self.assertEqual(titles_page.spot.get(), "right")
+        self.assertEqual(titles_page.spot.widget.currentText(), "Sağ alt")
+
+    def test_the_rough_cut_reads_its_settings(self):
+        window = self.window()
+        window.video.setText(str(self.video))
+        save_transcript(self.video, WORDS)
+        rough = self.page(window, "rough_cut")
+        rough.keep_from.set("0:05")
+        rough.remove.set("1:00-1:10")
+        rough.fillers.set("yani, şey")
+        settings = rough.read_settings()
+        self.assertEqual(settings["analysis"]["keep_from"], 5.0)
+        self.assertEqual(settings["analysis"]["remove"], [(60.0, 70.0)])
+        self.assertEqual(settings["analysis"]["filler_words"], ["yani", "şey"])
+        self.assertEqual(settings["output"], self.folder / "talk_cut.fcpxml")
+        self.assertTrue(rough.start_button.isEnabled())
+
+    def test_a_card_left_unticked_greys_what_was_added_after_it(self):
+        window = self.window()
+        titles_page = self.page(window, "titles")
+        self.assertFalse(titles_page.topics_on.get())
+        self.assertFalse(titles_page.topic_box.isEnabled())
+        titles_page.topics_on.set(True)
+        self.assertTrue(titles_page.topic_box.isEnabled())
+
+    def test_the_multicam_cameras_are_kept_with_their_role_and_size(self):
+        window = self.window()
+        window.video.setText(str(self.video))
+        camera = self.folder / "close.mp4"
+        camera.write_bytes(b"")
+        multicam_page = self.page(window, "multicam")
+        multicam_page.add(camera)
+        self.assertEqual(multicam_page.cameras.get(), [f"{camera}|0|fill"])
+        window._remember()
+        again = self.window()
+        self.assertEqual(self.page(again, "multicam").cameras.get(), [f"{camera}|0|fill"])
+
+
+class FullProcess(QtTest):
+    def test_the_steps_run_one_after_the_other(self):
+        window = self.window()
+        window.video.setText(str(self.video))
+        save_transcript(self.video, WORDS)
+        full = self.page(window, "full")
+        for key, _hint in full.STEPS:
+            getattr(full, "do_" + key).set(key in ("transcribe", "content"))
+        ran = []
+        for key in ("transcribe", "content"):
+            page = self.page(window, key)
+            page.run = lambda settings, progress, key=key: ran.append(key) or {"output": self.video}
+            page.result_text = lambda result: ""
+            page.finish = lambda result: result
+        full.start_button.click()
+        self.assertTrue(wait_for(lambda: full.run_state is None, seconds=10), "the full process did not end")
+        self.assertEqual(ran, ["transcribe", "content"])
+        self.assertEqual(full.marks["transcribe"].text(), "done")
+        self.assertEqual(full.marks["content"].text(), "done")
+        self.assertIsNone(window.running)
+        self.assertIn("Full process started", window.log_text())
+
+
+class ReviewList(QtTest):
+    CANDIDATES = [
+        {"kind": "alone", "confidence": "high", "selected": True, "start": 1.0, "end": 1.5,
+         "parts": [["eee", True], ["bugün", False]]},
+        {"kind": "before_word", "confidence": "medium", "selected": False, "start": 3.0, "end": 3.4,
+         "parts": [["ıı", True]]},
+        {"kind": "noise", "confidence": "low", "selected": False, "start": 5.0, "end": 5.2, "parts": []},
+    ]
+
+    def make(self):
+        import copy
+        import roughcut
+        from qt_windows import ReviewWindow
+        patcher = mock.patch.object(roughcut, "cut_plan", lambda state: ([], []))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        state = {"candidates": copy.deepcopy(self.CANDIDATES), "has_transcript": True, "fps": 25.0}
+        return ReviewWindow(None, state), state
+
+    def test_ticks_change_and_cancel_puts_them_back(self):
+        window, state = self.make()
+        self.assertEqual(window.table.rowCount(), 3)
+        self.assertEqual(window.table.item(0, 0).text(), "☑")
+        window._click(1, 0)  # the tick column
+        self.assertTrue(state["candidates"][1]["selected"])
+        self.assertEqual(window.table.item(1, 0).text(), "☑")
+        self.assertIn("2 of 3 candidates", window.summary.text())
+        window.reject()
+        self.assertFalse(window.approved)
+        self.assertEqual([c["selected"] for c in state["candidates"]], [True, False, False])
+
+    def test_apply_keeps_the_ticks(self):
+        window, state = self.make()
+        window._set_all(True)
+        window._apply()
+        self.assertTrue(window.approved)
+        self.assertEqual([c["selected"] for c in state["candidates"]], [True, True, True])
+
+    def test_views_and_the_medium_ones(self):
+        window, state = self.make()
+        window.view.setCurrentText("Non-speech sounds")
+        self.assertEqual(window.rows, [2])
+        window.view.setCurrentText("All")
+        window._tick_medium()
+        self.assertTrue(state["candidates"][1]["selected"])
+        self.assertIn("ee", window.table.cellWidget(0, 5).text())
+
+    def test_the_rough_cut_asks_before_cutting(self):
+        window = self.window()
+        rough = self.page(window, "rough_cut")
+        import roughcut
+        state = {"candidates": [dict(self.CANDIDATES[0])]}
+        settings = {"ask": True}
+        with mock.patch.object(rough, "review", return_value=False):
+            self.assertIsNone(rough.finish({"state": state, "settings": settings}), "cancelled: nothing written")
+        with mock.patch.object(rough, "review", return_value=True), \
+                mock.patch.object(roughcut, "apply", return_value={"output": "cut"}) as apply:
+            settings.update(output="o", review=False, close_up=None, places=[], speakers=2, every=30,
+                            mark_joins=True)
+            self.assertEqual(rough.finish({"state": state, "settings": settings}), {"output": "cut"})
+            apply.assert_called_once()
+
+
+class TranscriptEditor(QtTest):
+    def test_a_corrected_line_is_saved_and_offered_to_the_dictionary(self):
+        import dictionary
+        import transcript
+        from qt_windows import TranscriptWindow
+        patcher = mock.patch.object(dictionary, "dictionary_path", lambda: self.folder / "dictionary.txt")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        save_transcript(self.video, WORDS)
+        record = transcript.load(self.video)
+        window = TranscriptWindow(None, record, self.video)
+        self.assertEqual(window.table.rowCount(), len(window.groups))
+        last = len(window.groups) - 1
+        window._select(last)
+        window.entry.setText(window.entry.text().replace("tuzda", "Tuzla'da"))
+        with mock.patch.object(window, "ask", return_value=True):
+            window._save()
+        self.assertIn("Text corrected: 1 lines saved.", window.summary)
+        self.assertIn("Tuzla'da", [w[0] for w in transcript.load(self.video)["words"]])
+        self.assertEqual(dictionary.load(self.folder / "dictionary.txt"), [(("tuzda",), "Tuzla")],
+                         "the suffix stays out of the dictionary")
+
+    def test_the_transcribe_page_opens_it_only_with_a_transcript(self):
+        window = self.window()
+        window.video.setText(str(self.video))
+        page = self.page(window, "transcribe")
+        page.refresh_state()
+        self.assertFalse(page.edit_button.isEnabled())
+        save_transcript(self.video, WORDS)
+        page.refresh_state()
+        self.assertTrue(page.edit_button.isEnabled())
+
+
 if __name__ == "__main__":
     unittest.main()

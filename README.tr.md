@@ -40,6 +40,7 @@ Gerekenler:
 - **numpy** ve **Pillow**
 - **faster-whisper** (İlk Analiz ve otomatik altyazı için)
 - **OpenCV** (`opencv-python`, Görüntü'de kadrajı sabitlemek için)
+- **PySide6** (pencere, Qt ile)
 
 ```bash
 pip install -r requirements.txt
@@ -56,6 +57,8 @@ winget install Gyan.FFmpeg
 ### Pencereyle
 
 `Davar.bat` dosyasına çift tıkla. Üstten videoyu (istersen çıktı klasörünü) seç, soldan iş akışını seç, ayarları işaretle, **Başlat**'a bas. İlerleme ve sonuçlar alttaki kayıt bölümünde görünür. Bir videoyu `Davar.bat`'ın üstüne sürükleyip bırakırsan pencere o video seçili açılır.
+
+Pencere Qt (PySide6) ile yapılmıştır. Tk ile yapılan önceki pencere bir süre daha duruyor: `Davar-Tk.bat` onu aynı ayarlarla açar.
 
 **Ayarlar hatırlanır.** Hiçbir şeyi iki kez girmen gerekmez; kaydedilecek ya da açılacak bir dosya da yoktur:
 
