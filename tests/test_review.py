@@ -1,17 +1,12 @@
-"""Tests the views of the Rough Cut review list. Loads the window's code without opening a window."""
+"""Tests the views of the Rough Cut review list. Needs no window: the views are in gui_logic.py."""
 
-import importlib.machinery
-import importlib.util
 import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-loader = importlib.machinery.SourceFileLoader("davar_gui_for_tests", str(ROOT / "davar_gui.pyw"))
-spec = importlib.util.spec_from_loader("davar_gui_for_tests", loader)
-gui = importlib.util.module_from_spec(spec)
-loader.exec_module(gui)
+import gui_logic as gui  # noqa: E402
 
 
 class Views(unittest.TestCase):

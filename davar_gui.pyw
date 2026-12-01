@@ -3,9 +3,13 @@
 Opened by double-clicking Davar.bat. The real work lives in audio.py, transcript.py,
 roughcut.py, titles.py and clips.py.
 
-To add a workflow: write a class derived from Page (build, missing, read_settings,
-run, result_text) and add it to the PAGES list near the bottom. Name its settings in
-`general` and `per_video` and they are remembered between sessions (see memory.py).
+What does not need a window lives in gui_logic.py: each workflow's name, the settings it
+remembers, the work it starts and the text it reports, and the remembering itself.
+
+To add a workflow: write a class derived from gui_logic.Work (name, key, general, per_video,
+run, result_text) and add it to gui_logic.WORKS; then a page here derived from it and from Page
+(build, missing, read_settings) and add it to the PAGES list near the bottom. The settings named
+in `general` and `per_video` are remembered between sessions (see memory.py).
 """
 
 import json
@@ -23,59 +27,31 @@ from tkinter import filedialog, messagebox, ttk
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ai  # noqa: E402
-import audio  # noqa: E402
 import chain  # noqa: E402
 import clips  # noqa: E402
 import content  # noqa: E402
 import dictionary  # noqa: E402
+import gui_logic  # noqa: E402
 import i18n  # noqa: E402
 import logo as corner_logo  # noqa: E402
-import memory  # noqa: E402
 import multicam  # noqa: E402
-import picture  # noqa: E402
 import publish  # noqa: E402
 import rhythm  # noqa: E402
 import roughcut  # noqa: E402
-import speakers  # noqa: E402
 import titles  # noqa: E402
 import topics  # noqa: E402
 import transcript  # noqa: E402
 import visuals  # noqa: E402
 from common import (SAMPLE_RATE, VERSION, DavarError, format_time, parse_ranges,  # noqa: E402
                     parse_time, run, video_info)
-from i18n import N_, _  # noqa: E402
+from gui_logic import (ACCENT, AMBER, BACKGROUND, BORDER, CARD, COMPACT_BELOW, CUT, FIELD, MUTED,  # noqa: E402
+                       PANEL, RED, RED_DARK, SPEECH_LANGUAGES, TEXT, WINDOW, Held, font_ok, media_types, shown_in)
+from i18n import _  # noqa: E402
 
 try:
     import winsound  # for playing candidates; Windows only
 except ImportError:
     winsound = None
-
-BACKGROUND = "#0F131A"
-PANEL = "#161B24"
-CARD = "#1C2330"
-BORDER = "#2A3342"
-FIELD = "#0F131A"
-TEXT = "#E8ECF2"
-MUTED = "#8C97A8"
-RED = "#E30613"
-RED_DARK = "#B80510"
-ACCENT = "#FF7880"
-CUT = "#FF4B55"  # the sound or word that will be cut
-AMBER = "#F2B84B"  # low confidence
-SPEECH_LANGUAGES = ["tr", "en", "de", "fr", "es", "it", "pt", "nl", "ru", "ar"]
-WINDOW = (1180, 900)  # the size the window opens at when the screen has room for it
-COMPACT_BELOW = 820  # a window less tall than this (a laptop) packs everything closer together
-
-
-def font_ok():
-    """Whether the brand's Montserrat is there for the topic titles."""
-    return topics.font_path("ExtraBold")[1]
-
-
-def media_types():
-    return [(_("Video and audio files"), "*.mp4 *.mov *.mkv *.avi *.mts *.m4v *.webm *.wav *.mp3"),
-            (_("All files"), "*.*")]
-
 
 SCROLLED = {}  # holder of a scrolling area (its tk path) -> (its canvas, whether what it holds fits)
 
@@ -144,27 +120,13 @@ def fluid(label, widest):
     return label
 
 
-class Held:
-    """A setting that is not a tk variable (a list of files, a text box) but is read and
-    filled like one, so that it can be remembered with the others."""
-
-    def __init__(self, get, set):
-        self.get, self.set = get, set
-
-
-class Page(ttk.Frame):
+class Page(gui_logic.Work, ttk.Frame):
     """One workflow's page. The video, output folder, progress bar and log are shared
     (they sit at the top and bottom of the application); a page holds only its own settings.
+    What the workflow is called, what it remembers and the work it does are in gui_logic.py.
     """
 
-    name = ""  # shown in the menu
-    description = ""
-    ready = True  # False for a workflow that is not written yet
-    needs_video = True  # False if it can also run without a selected video
-    numbered = True  # False for a page shown without a number in the menu
-    key = ""  # the page's name in the settings file
-    general = ()  # settings remembered as last used, whatever the video
-    per_video = ()  # settings remembered with the video they were entered for
+    unreadable = (tk.TclError, KeyError, ValueError)  # a number box in the middle of being typed in
 
     def __init__(self, parent, app, number):
         super().__init__(parent, style="Panel.TFrame", padding=(28, 22))
@@ -180,7 +142,7 @@ class Page(ttk.Frame):
             self.start_button = ttk.Button(top, text=_("Start"), style="Main.TButton", command=self._start)
             self.start_button.pack(side="right")
             if self.general:
-                ttk.Button(top, text=_("Back to defaults"), command=self._back_to_defaults).pack(
+                ttk.Button(top, text=_("Back to defaults"), command=self.back_to_defaults).pack(
                     side="right", padx=(0, 10))
             # why Start cannot be pressed: on a line of its own under the button, so that a narrow
             # window does not cut it off; shown only when there is a reason
@@ -189,7 +151,7 @@ class Page(ttk.Frame):
         fluid(ttk.Label(self, text=_(self.description), style="PanelMuted.TLabel", wraplength=760, anchor="w",
                         justify="left"), 760).pack(anchor="w", fill="x", pady=(4, 14))
         self.build(self._scroll_area())
-        self.initial = self.values(self.general + self.per_video)  # what a fresh page shows
+        self.take_initial()  # what a fresh page shows
         for name in self.initial:
             if isinstance(getattr(self, name), tk.Variable):
                 getattr(self, name).trace_add("write", lambda *_args: self.app.remember_soon())
@@ -210,38 +172,10 @@ class Page(ttk.Frame):
         """Return the settings as a dict; raise ValueError for an invalid value."""
         return {}
 
-    def run(self, settings, progress):
-        """Do the work (called in the background); return a dict that contains "output"."""
-
-    def result_text(self, result):
-        return ""
-
     def finish(self, result):
         """Called in the main window when the work is done; may ask the user something and
         change the result. Returning None means the work was cancelled."""
         return result
-
-    # --- remembered settings -----------------------------------------------------
-    def values(self, names):
-        """The current value of each named setting. One that cannot be read at the moment
-        (a number box in the middle of being typed in) is left out."""
-        found = {}
-        for name in names:
-            try:
-                found[name] = getattr(self, name).get()
-            except (tk.TclError, KeyError):
-                pass
-        return found
-
-    def set_values(self, values):
-        for name, value in values.items():
-            getattr(self, name).set(value)
-        self.refresh_state()
-
-    def _back_to_defaults(self):
-        """The settings shared by every video go back to what Davar starts with. What belongs to
-        the video (trim times and the like) stays."""
-        self.set_values({name: self.initial[name] for name in self.general})
 
     # --- shared pieces ---------------------------------------------------------
     def card(self, parent, variable, title, description=""):
@@ -312,15 +246,7 @@ class Page(ttk.Frame):
         self.app.start_job(self, settings)
 
 
-class AudioPage(Page):
-    name = N_("Audio")
-    description = N_("Puts separately recorded audio in its place in the video and sets the loudness. "
-                     "The picture is not re-encoded; the result is written as a new video and the next "
-                     "steps continue with it.")
-    key = "audio"
-    general = ("normalize", "balance", "denoise")
-    per_video = ("clips",)
-
+class AudioPage(gui_logic.AudioWork, Page):
     def build(self, parent):
         self.normalize = tk.BooleanVar(value=True)
         self.balance = tk.BooleanVar(value=False)
@@ -397,27 +323,13 @@ class AudioPage(Page):
         return dict(video=self.app.video_path(), clips=list(self.files), folder=self.app.output_folder(),
                     normalize=self.normalize.get(), balance=self.balance.get(), denoise=self.denoise.get())
 
-    def run(self, settings, progress):
-        return audio.process(progress=progress, **settings)
-
     def finish(self, result):
         self.app.continue_with(result["output"])  # the next steps should work on the new video
         self.clips.set([])  # they are in the new video now
         return result
 
-    def result_text(self, result):
-        return (audio.report(result) + "\n"
-                + _("The video field now points to this new file; the next steps work on it."))
 
-
-class PicturePage(Page):
-    name = N_("Picture")
-    description = N_("Reframes the video to 16:9 and holds a tripod shot still. The picture is re-encoded and "
-                     "written as a new video; the audio is not touched, so a transcript already made stays "
-                     "valid. The next steps continue with the new video.")
-    key = "picture"
-    general = ("reframe", "position", "lock")
-
+class PicturePage(gui_logic.PictureWork, Page):
     def build(self, parent):
         self.reframe = tk.BooleanVar(value=True)
         self.position = tk.DoubleVar(value=50)
@@ -450,25 +362,12 @@ class PicturePage(Page):
                     aspect="16:9" if self.reframe.get() else None, position=float(self.position.get()),
                     lock=self.lock.get())
 
-    def run(self, settings, progress):
-        return picture.process(progress=progress, **settings)
-
     def finish(self, result):
         self.app.continue_with(result["output"])  # the next steps should work on the new video
         return result
 
-    def result_text(self, result):
-        return (picture.report(result) + "\n"
-                + _("The video field now points to this new file; the next steps work on it."))
 
-
-class TranscribePage(Page):
-    name = N_("Transcribe")
-    description = N_("Transcribes the speech once, word by word with timing, and saves it next to the "
-                     "video. The later workflows use this; the same video is not transcribed again.")
-    key = "transcribe"
-    general = ("srt", "text", "model", "use_card")  # the speech language is kept apart: other pages read it too
-
+class TranscribePage(gui_logic.TranscribeWork, Page):
     def build(self, parent):
         settings = i18n.load_settings()
         self.srt = tk.BooleanVar(value=True)
@@ -568,23 +467,8 @@ class TranscribePage(Page):
                     text=self.text.get(), model=self.model.get(), language=language, force=self.force.get(),
                     use_card=self.use_card.get())  # the same choice holds for the subtitles of Social Clips
 
-    def run(self, settings, progress):
-        return transcript.transcribe(progress=progress, **settings)
 
-    def result_text(self, result):
-        return transcript.report(result)
-
-
-class RoughCutPage(Page):
-    name = N_("Rough Cut")
-    description = N_("Finds silences, “uh / um” hesitations and the filler words you choose, and prepares "
-                     "a trimmed timeline for DaVinci Resolve. The original video is not touched. "
-                     "In Resolve: File → Import → Timeline…")
-    key = "rough_cut"
-    general = ("silence", "hesitations", "noises", "throat", "retakes", "review_file", "mark_joins", "ask", "min_silence", "pad_before",
-               "pad_after", "min_hesitation", "fillers", "punch", "closeup", "every")
-    per_video = ("keep_from", "keep_to", "remove")
-
+class RoughCutPage(gui_logic.RoughCutWork, Page):
     def build(self, parent):
         self.silence = tk.BooleanVar(value=True)
         self.hesitations = tk.BooleanVar(value=True)
@@ -823,15 +707,6 @@ class RoughCutPage(Page):
                 remove=parse_ranges(self.remove.get())),
         )
 
-    def run(self, settings, progress):
-        state = roughcut.analyze(progress=progress, **settings["analysis"])
-        if settings["close_up"] and state["words"]:  # done here, away from the window, as it takes a while
-            progress(95, _("Listening for who speaks when"))
-            state["turns"] = speakers.who_speaks(state["video"], state["words"], settings["speakers"],
-                                                 state["language"], samples=state["samples"],
-                                                 microphones=state.get("microphones"))
-        return {"state": state, "settings": settings}
-
     def finish(self, result):
         state, settings = result["state"], result["settings"]
         if settings["ask"] and state["candidates"]:
@@ -841,19 +716,6 @@ class RoughCutPage(Page):
                               close_up=settings["close_up"], places=settings["places"],
                               speakers=settings["speakers"], every=settings["every"],
                               mark_joins=settings["mark_joins"])
-
-    def result_text(self, result):
-        return roughcut.report(result, detailed=False)
-
-
-def shown_in(view, candidate):
-    """Whether a cut candidate belongs in a view of the review list."""
-    return {"all": True,
-            "ticked": candidate["selected"],
-            "unticked": not candidate["selected"],
-            "uncertain": candidate["confidence"] != "high",
-            "sounds": candidate["kind"] in ("noise", "unknown", "throat"),
-            "retakes": candidate["kind"] in ("repeat", "retake")}[view]
 
 
 class ReviewWindow(tk.Toplevel):
@@ -1265,17 +1127,7 @@ class TranscriptWindow(tk.Toplevel):
         self.destroy()
 
 
-class TitlesPage(Page):
-    name = N_("Titles")
-    description = N_("Makes lower thirds: a speaker's name and title, and the topic being talked about. "
-                     "Ready videos with a transparent background and a soft entrance and exit; Davar puts "
-                     "them on the timeline, or drag them onto the track above the video in Resolve.")
-    needs_video = False
-    key = "titles"
-    general = ("names_on", "speakers", "duration", "spot", "colour", "timeline",
-               "topics_on", "tag", "topic_line", "topic_duration", "logo", "logo_on", "corner", "logo_size")
-    per_video = ("topic_rows",)
-
+class TitlesPage(gui_logic.TitlesWork, Page):
     def build(self, parent):
         self.duration = tk.DoubleVar(value=6.0)
         self.positions = {_("Bottom left"): "left", _("Bottom centre"): "centre", _("Bottom right"): "right"}
@@ -1520,41 +1372,8 @@ class TitlesPage(Page):
             corner=dict(video=video, logo=logo, corner=self.corner.get(), size=float(self.logo_size.get()),
                         folder=self.app.output_folder()) if self.logo_on.get() else None)
 
-    def run(self, settings, progress):
-        result = {}
-        if settings["names"]:
-            names = settings["names"]
-            share = 0.5 if settings["topics"] else 1.0
-            rows = names.pop("rows")
-            result["names"] = titles.make_lower_thirds(rows, progress=lambda p, t: progress(p * share, t), **names)
-            result["output"] = result["names"]["output"]
-        if settings["topics"]:
-            start = 50 if settings["names"] else 0
-            rows = settings["topics"].pop("rows")
-            result["topics"] = topics.make_topics(rows, progress=lambda p, t: progress(start + p * (100 - start) / 100, t),
-                                                  **settings["topics"])
-            result["output"] = result["topics"]["output"]
-        if settings["corner"]:  # last, so that it goes onto the timeline the titles were written to
-            result["corner"] = corner_logo.place(**settings["corner"])
-            result["output"] = result["corner"]["output"]
-        return result
 
-    def result_text(self, result):
-        return "\n\n".join(text for text in (titles.report(result["names"]) if "names" in result else "",
-                                               topics.report(result["topics"]) if "topics" in result else "",
-                                               corner_logo.report(result["corner"]) if "corner" in result else "")
-                             if text)
-
-
-class SocialClipsPage(Page):
-    name = N_("Social Clips")
-    description = N_("Cuts the range you choose from a landscape video into a vertical (9:16) Reels / Shorts "
-                     "video. Puts the speaker's frame over a blurred background and adds a headline, "
-                     "subtitles and an intro cover.")
-    key = "social_clips"
-    general = ("kicker", "subtitles", "cover", "use_cut", "follow")
-    per_video = ("start", "end", "horizontal", "headline1", "headline2")
-
+class SocialClipsPage(gui_logic.SocialClipsWork, Page):
     def build(self, parent):
         self.start = tk.StringVar()
         self.end = tk.StringVar()
@@ -1728,26 +1547,8 @@ class SocialClipsPage(Page):
                                        video_info(video))
         return [o for o in known["overlays"] if roughcut.is_camera(o) and not o.get("wide")] if known else None
 
-    def run(self, settings, progress):
-        if "candidates" in settings:
-            made = clips.make_clips(progress=progress, **settings)
-            return {"output": made[-1]["output"], "many": made}
-        return clips.make_clip(progress=progress, **settings)
 
-    def result_text(self, result):
-        return clips.report_many(result["many"]) if "many" in result else clips.report(result)
-
-
-
-class MultiCamPage(Page):
-    name = N_("Multicam Edit")
-    description = N_("For a programme filmed with several cameras: cuts to the camera of whoever is speaking, "
-                     "and back to the wide shot now and then. The other cameras' files are matched to the video "
-                     "by their sound and placed on the Rough Cut timeline, picture only, above the video.")
-    key = "multicam"
-    general = ("shortest", "longest", "rest", "reactions")
-    per_video = ("cameras", "main_role")
-
+class MultiCamPage(gui_logic.MultiCamWork, Page):
     def build(self, parent):
         self.shortest = tk.DoubleVar(value=multicam.SHORTEST)
         self.longest = tk.DoubleVar(value=multicam.LONGEST)
@@ -2021,23 +1822,8 @@ class MultiCamPage(Page):
                     longest=float(self.longest.get()), rest=float(self.rest.get()), reactions=self.reactions.get(),
                     names=self._names())
 
-    def run(self, settings, progress):
-        return multicam.make(progress=progress, **settings)
 
-    def result_text(self, result):
-        return multicam.report(result)
-
-
-class ContentAnalysisPage(Page):
-    name = N_("Content Analysis")
-    description = N_("Has an AI write the YouTube texts: title suggestions, a description with chapters, tags, "
-                     "a summary and social clip candidates. No key and no fee: Claude Code or Codex, when one is "
-                     "installed, is asked straight away with your own Claude or ChatGPT subscription; otherwise "
-                     "you paste Davar's prompt into an AI chat and its answer back here.")
-    key = "content"
-    general = ("programme", "channel", "direct", "program")
-    per_video = ("notes",)
-
+class ContentAnalysisPage(gui_logic.ContentAnalysisWork, Page):
     def build(self, parent):
         self.programme = tk.StringVar()
         self.channel = tk.StringVar()
@@ -2143,21 +1929,6 @@ class ContentAnalysisPage(Page):
         the same one."""
         return ai.chosen(self.program.get())
 
-    def run(self, settings, progress):
-        settings = dict(settings)
-        direct, program = settings.pop("direct"), settings.pop("program")
-        result = content.prepare(progress=progress, **settings)
-        if direct:  # the AI program answers here; a failure leaves the prompt to be pasted into a chat
-            result["program"] = ai.name(program)
-            progress(95, _("{program} is writing the texts (a few minutes)").format(program=result["program"]))
-            try:
-                result["answer_text"] = ai.ask(result["prompt"], program)
-                result["texts"] = content.finish(settings["video"], result["answer_text"], settings["folder"],
-                                                 settings["language"])
-            except DavarError as e:
-                result["asked_error"] = str(e)
-        return result
-
     def finish(self, result):
         if result.get("answer_text"):  # shown in box 2, where it can be changed and written again
             self.answer.delete("1.0", "end")
@@ -2167,17 +1938,6 @@ class ContentAnalysisPage(Page):
         else:
             self._copy(result["prompt"])
         return result
-
-    def result_text(self, result):
-        if result.get("texts"):
-            return "\n".join([content.report_prompt(result, copied=False), "",
-                              _("{program} answered.").format(program=result["program"]),
-                              content.report_texts(result["texts"])])
-        text = content.report_prompt(result)
-        if result.get("asked_error"):
-            text = (_("{program} could not write the texts: {message}").format(
-                program=result["program"], message=result["asked_error"]) + "\n" + text)
-        return text
 
     def _copy(self, text):
         self.app.clipboard_clear()
@@ -2205,15 +1965,7 @@ class ContentAnalysisPage(Page):
         self.app.log(content.report_texts(result))
 
 
-class VisualAssetsPage(Page):
-    name = N_("Visual Assets")
-    description = N_("Cuts in pictures where the talk names something that can be shown: an AI lists the places, "
-                     "people, documents and events named, you put a picture for each in a folder, and Davar places "
-                     "them full screen with a slow zoom on the Rough Cut timeline, below the titles.")
-    key = "visuals"
-    general = ("direct", "seconds", "placement")
-    per_video = ("visual_rows",)
-
+class VisualAssetsPage(gui_logic.VisualAssetsWork, Page):
     def build(self, parent):
         self.direct = tk.BooleanVar(value=True)
         self.ask_again = tk.BooleanVar(value=False)
@@ -2366,36 +2118,6 @@ class VisualAssetsPage(Page):
                     program=self._program(),
                     rows=self._rows(), seconds=float(self.seconds.get()), placement=self.placement.get())
 
-    def run(self, settings, progress):
-        s = settings
-        result = {}
-        rows = s["rows"]
-        if s["ask"]:
-            written = visuals.prepare(s["video"], s["words"], s["folder"], s["language"], s["people"],
-                                      progress=progress)
-            result["written"] = written
-            if not s["direct"]:
-                result["output"] = written["prompt_file"]
-                return result
-            progress(30, _("{program} is listing the pictures (a few minutes)").format(program=ai.name(s["program"])))
-            answer = ai.ask(written["prompt"], s["program"])
-            result["suggested"] = visuals.finish(s["video"], answer, s["words"], s["folder"], s["language"])
-            rows = visuals.suggestion_rows(result["suggested"]["suggestions"]).splitlines()
-            result["rows"] = "\n".join(rows)
-            result["output"] = result["suggested"]["list"]
-        if not rows:  # nothing written on the page yet: the suggestions are the lines
-            rows = visuals.suggestion_rows(visuals.load(s["video"], s["folder"])).splitlines()
-            result["rows"] = "\n".join(rows)
-        pictures = visuals.paths(s["video"], s["folder"])["pictures"]
-        if any(row["picture"] is not None for row in visuals.parse_rows(rows, pictures)):
-            result["placed"] = visuals.place(s["video"], rows, s["folder"], s["seconds"], placement=s["placement"],
-                                             words=s["words"], language=s["language"], progress=progress)
-            result["output"] = result["placed"]["timeline"]
-        elif "suggested" not in result:
-            result["waiting"] = len(rows)
-            result["output"] = pictures
-        return result
-
     def finish(self, result):
         if "rows" in result:
             self._set_rows(result["rows"])
@@ -2404,19 +2126,6 @@ class VisualAssetsPage(Page):
             self.app.clipboard_clear()
             self.app.clipboard_append(result["written"]["prompt"])
         return result
-
-    def result_text(self, result):
-        text = []
-        if "suggested" in result:
-            text.append(visuals.report_suggestions(result["suggested"]))
-        elif "written" in result:
-            text.append(content.report_prompt(result["written"]))
-        if "placed" in result:
-            text.append(visuals.report_placed(result["placed"]))
-        elif "waiting" in result:
-            text.append(_("No picture is in the folder yet. Name each by the number of its suggestion "
-                          "(03.jpg or 03 town hall.png) and press Start again."))
-        return "\n\n".join(text)
 
     def _read_answer(self):
         if not self.app.video.get().strip() or not self.app.video_path().is_file():
@@ -2436,16 +2145,7 @@ class VisualAssetsPage(Page):
         self.app.log(visuals.report_suggestions(result))
 
 
-class PublishPage(Page):
-    name = N_("Publish")
-    description = N_("Draws the YouTube thumbnail on a good frame of the video and writes what is pasted into "
-                     "YouTube Studio into one sheet: the title, the description with its chapters, the tags and "
-                     "the subtitle file, checked against YouTube's limits. The texts are those of Content Analysis.")
-    key = "publish"
-    general = ("logo_on",)
-    per_video = ("title", "thumb_text", "thumb_time")
-    SHOWN_WIDTH = 200  # pixels; the frames to choose from are shown this wide
-
+class PublishPage(gui_logic.PublishWork, Page):
     def build(self, parent):
         self.title = tk.StringVar()
         self.thumb_text = tk.StringVar()
@@ -2545,12 +2245,6 @@ class PublishPage(Page):
                     colour=page.colour.get(), logo=logo if logo and Path(logo).is_file() else None,
                     language=saved.get("language", "tr") if saved else "tr")
 
-    def run(self, settings, progress):
-        settings = dict(settings)
-        if settings["frames"] is None:  # the frames to choose from are found once for a video
-            settings["frames"] = publish.find_frames(settings["video"], settings["folder"], progress=progress)
-        return publish.make(progress=progress, **settings)
-
     def finish(self, result):
         self.found = (self.app.video_path(), result["frames"])
         self.thumb_time.set(format_time(result["moment"]))
@@ -2600,34 +2294,8 @@ class PublishPage(Page):
             self._show_frames(found[1])
             self.found = found
 
-    def result_text(self, result):
-        return publish.report(result)
 
-
-
-class FullProcessPage(Page):
-    name = N_("Full Process")
-    description = N_("Runs the workflows you tick one after the other, unattended: choose the video, press Start "
-                     "and come back to the timeline, the texts, the titles and the clips. Each step uses the "
-                     "settings on its own page, so set them there once.")
-    key = "full"
-    numbered = False  # it stands above the workflows it runs
-    # the steps, with what each does when it runs unattended
-    STEPS = (
-        ("audio", N_("places the separate audio and sets the loudness; the next steps use the new video")),
-        ("picture", N_("16:9 and a still frame; slow, and the next steps use the new video")),
-        ("transcribe", N_("only once; a transcript already saved is used")),
-        ("rough_cut", N_("cuts the sure candidates without showing the list")),
-        ("multicam", N_("places the other cameras set on its page")),
-        ("content", N_("asks Claude Code or Codex; without them the prompt is only copied")),
-        ("visuals", N_("asks Claude Code or Codex for the pictures to cut in; places those already in its folder")),
-        ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
-        ("social_clips", N_("makes every clip Content Analysis suggests")),
-        ("publish", N_("the thumbnail on the best frame and the upload sheet")),
-    )
-    ON = ("transcribe", "rough_cut", "multicam", "content", "visuals", "titles", "social_clips", "publish")
-    general = tuple("do_" + key for key, _hint in STEPS)
-
+class FullProcessPage(gui_logic.FullProcessWork, Page):
     def build(self, parent):
         self.marks = {}
         self.run_state = None
@@ -2779,8 +2447,7 @@ PAGES = [FullProcessPage, AudioPage, PicturePage, TranscribePage, RoughCutPage, 
 
 def page_number(page_class):
     """The number of a workflow in the menu, or None for a page shown without one."""
-    numbered = [p for p in PAGES if p.numbered]
-    return numbered.index(page_class) + 1 if page_class.numbered else None
+    return gui_logic.page_number(page_class, PAGES)
 
 
 class App(tk.Tk):
@@ -2800,16 +2467,11 @@ class App(tk.Tk):
         self.job_page = None
         self.last_output = None
         self.root_frame = None
-        self.owner = None  # the video whose own settings (trim times ...) are on screen
-        self.restoring = True  # while settings are being put back nothing is written
-        self._inherit = False
+        # what the pages hold is kept in the settings file and put back (see gui_logic.Remembering)
+        self.memory = gui_logic.Remembering(self.folder, lambda: self.pages[self.shown].key)
         self._pending = None
         last = i18n.load_settings()
-        page = last.get("last_page")  # the key of the page; a number from before the Full Process page
-        keys = [p.key for p in PAGES]
-        if type(page) is int and 0 <= page < len(PAGES) - 1:
-            page = keys[page + 1]
-        self.shown = keys.index(page) if page in keys else keys.index("audio")
+        self.shown = gui_logic.start_page(last, [p.key for p in PAGES])
         self.video.trace_add("write", lambda *_args: self._video_changed())
         self.folder.trace_add("write", lambda *_args: (self._refresh_pages(), self.remember_soon()))
         self._build()
@@ -2856,8 +2518,9 @@ class App(tk.Tk):
         """Create every widget. Called again when the interface language changes."""
         if self.root_frame is not None:
             self.root_frame.destroy()
-        self.restoring = True  # until _recall has filled the new pages
+        self.memory.restoring = True  # until _recall has filled the new pages
         self.pages, self.menu_buttons = [], []
+        self.memory.pages = self.pages
         self.root_frame = tk.Frame(self, bg=BACKGROUND)
         self.root_frame.pack(fill="both", expand=True)
         self._header(self.root_frame)
@@ -3018,97 +2681,43 @@ class App(tk.Tk):
         i18n.set_language(code, remember=True)
         self._build()
 
-    # --- remembered settings (see memory.py) ----------------------------------------
+    # --- remembered settings (see gui_logic.Remembering and memory.py) ---------------
     def _recall(self):
         """Fill the freshly built pages with the settings last used."""
-        self.restoring = True
-        settings = i18n.load_settings()
-        defaults = settings.get("defaults") if isinstance(settings.get("defaults"), dict) else {}
-        for page in self.pages:
-            page.set_values(memory.chosen(defaults, page.key + ".", {n: page.initial[n] for n in page.general}))
-        if self.owner is not None:
-            self._show_own(memory.video_values(settings, self.owner) or {})
-        self.restoring = False
+        self.memory.recall()
         self._refresh_pages()
-
-    def _own_start(self):
-        """What a video's own settings are before anything is entered for it."""
-        start = {"folder": ""}
-        for page in self.pages:
-            start.update({f"{page.key}.{name}": page.initial[name] for name in page.per_video})
-        return start
-
-    def _own_values(self):
-        """The video's own settings as they stand on screen."""
-        values = {"folder": self.folder.get().strip()}
-        for page in self.pages:
-            values.update({f"{page.key}.{name}": value for name, value in page.values(page.per_video).items()})
-        return values
-
-    def _show_own(self, stored):
-        """Put a video's own settings on screen; what was never entered for it starts empty."""
-        was, self.restoring = self.restoring, True
-        self.folder.set(memory.chosen(stored, "", {"folder": ""})["folder"])
-        for page in self.pages:
-            if page.per_video:
-                page.set_values(memory.chosen(stored, page.key + ".", {n: page.initial[n] for n in page.per_video}))
-        self.restoring = was
 
     def _video_changed(self):
         """Another video was chosen: keep the settings of the one left, bring back those of the new one."""
         self._refresh_pages()
         text, path = self.video.get().strip(), self.video_path()
-        if self.restoring or not text or not path.is_file():
+        if self.memory.restoring or not text or not path.is_file():
             return
-        if self.owner is not None and memory.key(path) == memory.key(self.owner):
-            return
-        self._remember()  # what is on screen still belongs to the video being left
-        stored = memory.video_values(i18n.load_settings(), path)
-        inherit, self._inherit = self._inherit, False
-        previous, self.owner = self.owner, str(path)
-        # A video made from the one on screen keeps what is on screen. So does the first video
-        # chosen in a session when nothing is remembered for it: something may have been typed already.
-        if not inherit and (stored is not None or previous is not None):
-            self._show_own(stored or {})
-            start = self._own_start()
-            if stored and any(memory.fits(stored.get(name), value) and stored[name] != value
-                              for name, value in start.items()):
-                self.log(_("The settings last used for this video were brought back."))
-        self._remember(touch=True)
+        self._cancel_pending()
+        if self.memory.video_changed(path):
+            self.log(_("The settings last used for this video were brought back."))
 
     def continue_with(self, video):
         """Carry on with a video made from the selected one; it keeps that one's settings."""
-        self._inherit = True
+        self.memory.inherit = True
         self.video.set(str(video))
-        self._inherit = False
+        self.memory.inherit = False
 
     def remember_soon(self):
         """Something changed: write the settings shortly, once, however fast the changes come."""
-        if self.restoring:
+        if self.memory.restoring:
             return
-        if self._pending is not None:
-            self.after_cancel(self._pending)
+        self._cancel_pending()
         self._pending = self.after(600, self._remember)
 
-    def _remember(self, touch=False):
+    def _cancel_pending(self):
         if self._pending is not None:
             self.after_cancel(self._pending)
             self._pending = None
-        settings = i18n.load_settings()
-        before = json.dumps(settings, sort_keys=True)
-        defaults = settings.get("defaults") if isinstance(settings.get("defaults"), dict) else {}
-        for page in self.pages:
-            defaults.update({f"{page.key}.{name}": value for name, value in page.values(page.general).items()})
-        settings["defaults"] = defaults
-        settings["last_page"] = self.pages[self.shown].key
-        if self.owner is not None:
-            memory.store_video(settings, self.owner, self._own_values(), touch=touch)
-            settings["last_video"] = self.owner
-        if json.dumps(settings, sort_keys=True) != before:
-            try:
-                i18n.save_settings(settings)
-            except OSError:
-                pass  # remembering is a convenience; the work itself must not stop for it
+
+    def _remember(self, touch=False):
+        self._cancel_pending()
+        self.memory.remember(touch=touch)
 
     def _close(self):
         self._remember()
