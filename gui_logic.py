@@ -424,12 +424,12 @@ class FullProcessWork(Work):
         ("rough_cut", N_("cuts the sure candidates without showing the list")),
         ("multicam", N_("places the other cameras set on its page")),
         ("content", N_("asks Claude Code or Codex; without them the prompt is only copied")),
-        ("visuals", N_("asks Claude Code or Codex for the pictures to cut in; places those already in its folder")),
         ("titles", N_("the names, the chapters of Content Analysis as topic titles, and the logo")),
+        ("visuals", N_("asks Claude Code or Codex for the pictures to cut in; places those already in its folder")),
         ("social_clips", N_("makes every clip Content Analysis suggests")),
         ("publish", N_("the thumbnail on the best frame and the upload sheet")),
     )
-    ON = ("transcribe", "rough_cut", "multicam", "content", "visuals", "titles", "social_clips", "publish")
+    ON = ("transcribe", "rough_cut", "multicam", "content", "titles", "visuals", "social_clips", "publish")
     general = tuple("do_" + key for key, _hint in STEPS)
 
 
