@@ -683,7 +683,7 @@ class RoughCutPage(gui_logic.RoughCutWork, Page):
                      "stays in the middle. Write them there as Name | Title | left to move toward the speaker.")
         names = {"left": _("left"), "right": _("right")}
         return _("Speakers from the Titles page: {list}").format(list=", ".join(
-            f"{name} ({names.get(place, _('middle'))})" for name, place in seated))
+            f"{name or _('no name on screen')} ({names.get(place, _('middle'))})" for name, place in seated))
 
     def read_settings(self):
         video = self.app.video_path()
@@ -1173,7 +1173,9 @@ class TitlesPage(gui_logic.TitlesWork, Page):
                       _("Write the speakers in the order they first speak. Davar listens for who speaks when "
                         "and puts each name on the track above the video, a few seconds after that person "
                         "first speaks. It needs the transcript. To choose the moment yourself, add the time "
-                        "in the video to the line: Name | Title | 0:41"))
+                        "in the video to the line: Name | Title | 0:41. Someone whose name should not appear, "
+                        "such as the one asking the questions, is a line with only a dash (-), in their place "
+                        "in the order"))
         self.timeline_note = ttk.Label(g, text="", style="Card.TLabel", wraplength=680, justify="left")
         self.timeline_note.pack(anchor="w", pady=(6, 0))
 
@@ -1641,7 +1643,8 @@ class MultiCamPage(gui_logic.MultiCamWork, Page):
     def _names(self):
         """The speakers' names, in the order they first speak, when they can be told that way: names are
         matched to voices by that order, so with fewer than two names (an interviewer off camera, say,
-        not written on the Titles page) the first name may be given to the wrong voice."""
+        not written on the Titles page) the first name may be given to the wrong voice. Written there as
+        a line with only a dash, that speaker counts, and has "" for a name."""
         names = [name for name, _title in self._people()]
         return names if len(names) >= 2 else []
 
@@ -1650,7 +1653,7 @@ class MultiCamPage(gui_logic.MultiCamWork, Page):
         names = self._names()
         choices = [(multicam.WIDE, _("Everyone (the wide shot)"))]
         for n in range(max(len(names), 2)):
-            choices.append((str(n), names[n] if n < len(names) else
+            choices.append((str(n), names[n] if n < len(names) and names[n] else
                             (_("Whoever speaks first") if n == 0 else _("Whoever speaks second") if n == 1
                              else _("Speaker {n}").format(n=n + 1))))
         return choices
@@ -1893,7 +1896,7 @@ class ContentAnalysisPage(gui_logic.ContentAnalysisWork, Page):
         prompt = self._prompt_path() if video else None
         people = self._people()
         self.prompt_status.configure(text=(_("Speakers from the Titles page: {list}").format(
-            list=", ".join(name for name, _title in people)) if people
+            list=", ".join(name or _("no name on screen") for name, _title in people)) if people
             else _("No speakers are written on the Titles page; the lines will not say who speaks.")))
         self.copy_button.configure(state="normal" if prompt is not None and prompt.is_file() else "disabled")
         found = ai.installed()

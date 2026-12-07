@@ -155,7 +155,7 @@ def transcript_lines(words, parts, fps, turns=(), names=(), language="tr"):
                 if not roughcut.is_filler_sound(text, language)]
     lines = []
     for text, start, _end, who in roughcut.timeline_words(labelled, parts, fps):
-        name = "" if who is None else (names[who] if who < len(names) else f"{wording(language)['speaker']} {who + 1}")
+        name = "" if who is None else (names[who] if who < len(names) and names[who] else f"{wording(language)['speaker']} {who + 1}")
         last = lines[-1] if lines else None
         if (last is None or last[1] != name or start - last[0] >= LINE_SECONDS
                 or (start - last[0] >= LINE_SECONDS / 2 and last[2][-1:] in ".?!")):
@@ -174,9 +174,9 @@ def build_prompt(lines, language="tr", programme="", channel="", people=(), note
         context.append(f"{labels['programme']}: {programme.strip()}")
     if channel.strip():
         context.append(f"{labels['channel']}: {channel.strip()}")
-    if people:
+    if any(name for name, _title in people):
         context.append(f"{labels['people']}: " + ", ".join(f"{name} ({title})" if title else name
-                                                          for name, title in people))
+                                                          for name, title in people if name))
     if length is not None:
         context.append(f"{labels['length']}: {clock(length)}")
     if notes.strip():

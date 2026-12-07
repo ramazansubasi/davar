@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Titles: a speaker without a name.** A line with only a dash (`-`) on the Speakers list is someone whose name should not appear, such as the one asking the questions. They still count as a voice and keep their place in the order, so in a programme that opens with a question (`-` and then `Halil Özen | Genel Yayın Yönetmeni`) the name waits for the second voice instead of going over the question. Rough Cut, Content Analysis, Multicam Edit and Visual Assets count them too and call them by number.
+
 ### Changed
 
 - **The window on Qt.** The window is now built on Qt (PySide6) instead of Tk: the same pages, settings, colours and windows (the Rough Cut's list of candidates and the transcript editor), and listening works on every system, not only on Windows. What needs no window is shared by both in `gui_logic.py`, and the settings file is the same, so nothing is entered again. `Davar.bat` opens the Qt window; `Davar-Tk.bat` opens the Tk one, kept for a while. Needs `pip install PySide6` (in requirements.txt).

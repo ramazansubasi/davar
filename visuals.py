@@ -125,6 +125,7 @@ def prepare(video, words, folder=None, language="tr", people=(), notes="", progr
     length = sum(end - start for start, end in parts) / fps
     words_of = wording(language)
     labels = content.wording(language)["context"]
+    people = [(name, title) for name, title in people if name]  # a speaker whose name is not shown is left out
     names = ", ".join(name for name, _title in people)
     context = [f"{labels['length']}: {content.clock(length)}"]
     if people:

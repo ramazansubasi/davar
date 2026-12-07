@@ -343,7 +343,7 @@ def report(r):
     def shows(role):
         if role == WIDE:
             return _("everyone")
-        return r["names"][role] if role < len(r["names"]) else _("speaker {n}").format(n=role + 1)
+        return r["names"][role] if role < len(r["names"]) and r["names"][role] else _("speaker {n}").format(n=role + 1)
 
     lines = []
     for n, camera in r["cameras"].items():

@@ -265,6 +265,52 @@ class NamesOnAWholeVideoTimeline(unittest.TestCase):
             self.assertEqual(known["markers"], [(500, "listen")])
 
 
+class NoNameForTheOneAsking(unittest.TestCase):
+    def test_no_lower_third_is_made_for_a_dash_and_the_name_waits_for_its_voice(self):
+        made, placed = [], {}
+
+        def make(name, title, progress=None, **settings):
+            made.append(name)
+            return {"output": Path(f"lowerthird_{len(made)}.mov"), "name": name, "duration": 6.0, "fps": 25.0,
+                    "size": (1920, 1080)}
+
+        def place(video, people, items, folder, words, language, progress):
+            placed.update(people=people, items=items)
+            return {"timeline": Path("cut.fcpxml"), "in_cut": True, "placed": [], "missed": []}
+
+        with mock.patch("titles.make_lower_third", side_effect=make), \
+                mock.patch("titles.place_on_timeline", side_effect=place):
+            result = titles.make_lower_thirds(["-", "Halil Özen | Genel Yayın Yönetmeni"], timeline=True,
+                                              video="talk.mp4", words=[("Merhaba", 0.0, 0.5)])
+        self.assertEqual(made, ["Halil Özen"])
+        self.assertEqual(len(result["items"]), 1)
+        self.assertEqual(len(placed["people"]), 2, "the one asking is still listened for, as the first voice")
+        self.assertIsNone(placed["items"][0])
+
+    def test_the_two_voices_are_told_apart_and_only_the_guest_is_placed(self):
+        import roughcut
+        from fractions import Fraction
+        info = {"fps": Fraction(25), "frames": 2500, "width": 1920, "height": 1080, "duration": 100.0,
+                "audio_channels": 2, "audio_rate": 48000, "timecode": 0}
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            video = folder / "talk.mp4"
+            for name in ("talk.mp4", "lowerthird_guest.mov"):
+                (folder / name).write_bytes(b"x")
+            people = titles.parse_people(["-", "Halil Özen"])
+            items = [None, {"output": folder / "lowerthird_guest.mov", "duration": 6.0, "fps": 25.0}]
+            turns = [(0.5, 20.0, 0), (20.0, 90.0, 1)]  # the question first, then the answer
+            with mock.patch("titles.video_info", return_value=info), \
+                    mock.patch("titles.speakers.who_speaks", return_value=turns) as who:
+                result = titles.place_on_timeline(video, people, items, words=[("Soru", 0.5, 1.0)])
+            self.assertEqual(who.call_args[0][2], 2, "two voices are listened for")
+            self.assertEqual([p["name"] for p in result["placed"]], ["Halil Özen"])
+            self.assertEqual(result["placed"][0]["video"], 20.0 + titles.PLACE_AFTER)
+            self.assertEqual(result["missed"], [])
+            known = roughcut.read_timeline(folder / "talk_titles.fcpxml", video, info)
+            self.assertEqual([o["path"].name for o in known["overlays"]], ["lowerthird_guest.mov"])
+
+
 class Translations(unittest.TestCase):
     SOURCES = ["common.py", "roughcut.py", "transcript.py", "dictionary.py", "audio.py", "picture.py",
                "clips.py", "titles.py", "speakers.py", "content.py", "sounds.py", "topics.py", "logo.py", "retakes.py", "rhythm.py", "ai.py",

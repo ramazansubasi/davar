@@ -350,6 +350,24 @@ class EveryPage(QtTest):
         rough.refresh_state()
         self.assertIn("Ayşe Yılmaz (left)", rough.seating.text())
 
+    def test_a_speaker_without_a_name_is_counted_on_every_page(self):
+        """A dash on the Titles page is the one asking the questions: no name on screen, but still a voice."""
+        window = self.window()
+        window.video.setText(str(self.video))
+        self.page(window, "titles").speakers.set("-\nHalil Özen | Genel Yayın Yönetmeni")
+        content_page = self.page(window, "content")
+        content_page.refresh_state()
+        self.assertIn("no name on screen, Halil Özen", content_page.prompt_status.text())
+        self.assertEqual(content_page._people(), [("", ""), ("Halil Özen", "Genel Yayın Yönetmeni")])
+        multicam_page = self.page(window, "multicam")
+        multicam_page.refresh_state()
+        self.assertEqual([multicam_page.main_box.itemText(i) for i in range(multicam_page.main_box.count())],
+                         ["Everyone (the wide shot)", "Whoever speaks first", "Halil Özen"])
+        rough = self.page(window, "rough_cut")
+        rough.refresh_state()
+        self.assertIn("no name on screen (middle), Halil Özen (middle)", rough.seating.text())
+        self.assertEqual(rough.read_settings()["speakers"], 2)
+
     def test_a_choice_is_remembered_by_its_meaning(self):
         """The place of the names is kept as "right", whatever the language shows it as."""
         window = self.window()

@@ -245,6 +245,12 @@ Ali Demir | Belediye Başkanı | sağ
 **Zaman çizelgesine yerleştir** işaretliyken Davar her adı, o kişi ilk konuşmaya başladıktan birkaç saniye sonra videonun üstündeki şeride de koyar:
 
 - Konuşmacıları **ilk konuştukları sırayla** yaz. Davar sesleri renginden ayırt eder; ilk satıra ilk duyulan sesi, ikinci satıra sonraki yeni sesi verir. Bunun için döküm gerekir.
+- Adı ekranda görünmeyecek biri varsa (örneğin soruları soran), sıradaki yerine yalnızca bir tire (`-`) yaz. O kişi bir ses olarak sayılır ama ona bant yapılmaz; program soruyla başlıyorsa ad, sorunun üstüne değil cevap verenin sesine gelir:
+
+  ```
+  -
+  Halil Özen | Çağdaş Tuzla Genel Yayın Yönetmeni
+  ```
 - Adlar, varsa videonun Kaba Kurgu çizelgesine (`<video>_cut.fcpxml`) eklenir; çizelgeyi Resolve'a yeniden al. Yoksa videonun tamamını içeren bir çizelge yazılır (`<video>_titles.fcpxml`).
 - Kayıt bölümü her ad için seçilen anı ve orada söylenen sözleri gösterir; adların yer değiştirdiği böylece hemen görülür. İkisi yer değiştirmişse satırların sırasını değiştir.
 - Anı kendin seçmek için videodaki zamanı satıra ekle: `Ayşe Yılmaz | Gazeteci | 0:41`. Konum ve zaman birlikte, istediğin sırayla yazılabilir: `Ali Demir | Belediye Başkanı | sağ | 0:41`.

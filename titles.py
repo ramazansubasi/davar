@@ -40,6 +40,9 @@ FADE_IN, FADE_OUT = 0.5, 0.4  # seconds
 PLACE_AFTER = 4.0  # seconds after a speaker's turn is found to begin
 OPENING = 2.0  # seconds after the programme starts, for whoever speaks first
 LONG_TURN = 10.0  # the name is put on the first turn at least this long, not on an interjection
+# a line with only a dash for its name is a speaker who gets no lower third (an interviewer, say):
+# they are still counted and kept in their place in the order, so that the names go to the right voices
+UNNAMED = ("-", "–", "—")
 
 
 def parse_colour(text):
@@ -191,6 +194,8 @@ def parse_people(rows):
     Only the name is needed. The place (left, centre, right; also in Turkish) puts this name
     elsewhere than the others, and the time is the moment in the video it should appear.
     The two may come in either order: a word is a place, a number is a time.
+    A dash in place of the name (see UNNAMED) is a speaker whose name is not shown: their
+    name is "" and no lower third is made for them, but they count among the speakers.
     """
     people = []
     for row in rows:
@@ -200,7 +205,7 @@ def parse_people(rows):
         if len(fields) > 4:
             raise DavarError(_("too many “|” in the line “{line}”. It reads: Name | Title | place | time").format(
                 line=row.strip()))
-        person = {"name": fields[0], "title": fields[1] if len(fields) > 1 else "", "position": None, "time": None}
+        person = {"name": "" if fields[0] in UNNAMED else fields[0], "title": fields[1] if len(fields) > 1 else "", "position": None, "time": None}
         for field in fields[2:]:
             if not field:
                 continue
@@ -211,7 +216,7 @@ def parse_people(rows):
                     field=field, line=row.strip()))
             person[kind] = PLACE_WORDS[plain(field)] if kind == "position" else parse_time(field)
         people.append(person)
-    if not people:
+    if not any(person["name"] for person in people):
         raise DavarError(_("a lower third needs at least a name."))
     return people
 
@@ -222,7 +227,9 @@ def plan_places(people, turns, start, end):
     `turns` are (start, end, speaker) as found by speakers.find_turns; `start` and `end` are
     where the programme begins and ends. The people are taken to be listed in the order they
     first speak: the first listed gets the voice heard first, and so on. A person with a time
-    of their own keeps it, and the voice heard at that time is taken to be theirs.
+    of their own keeps it, and the voice heard at that time is taken to be theirs. A person
+    without a name (see parse_people) takes a voice like the others, so that the ones after
+    them get the right one; their place is worked out too, though nothing is put there.
     """
     first = {}  # speaker -> (the moment their first long turn begins, whether the programme opens with it)
     for turn_start, turn_end, who in turns:
@@ -283,6 +290,8 @@ def place_on_timeline(video, people, items, folder=None, words=None, language="t
                 and o["path"].is_file()]
     placed, missed = [], []
     for person, item, moment in zip(people, items, plan_places(people, turns, start, end)):
+        if item is None:  # a speaker whose name is not shown
+            continue
         place = roughcut.timeline_place(parts, round(moment * fps)) if moment is not None else None
         if place is None:
             missed.append(person["name"])
@@ -299,20 +308,25 @@ def place_on_timeline(video, people, items, folder=None, words=None, language="t
 
 def make_lower_thirds(rows, progress=None, timeline=False, words=None, language="tr", **settings):
     """Make several lower thirds from lines of the form "Name | Title | place | time" (see
-    parse_people); `position` in the settings is for the lines that name no place. With `timeline`
+    parse_people; a dash for a name is a speaker without one); `position` in the settings is for the lines that name no place. With `timeline`
     (and a video) they are also placed on the timeline; `words` is the transcript of the video."""
     people = parse_people(rows)
     share = 0.85 if timeline else 1.0  # of the progress bar
-    results = []
-    for i, person in enumerate(people):
-        def step(percent, text, i=i):
+    named = [person for person in people if person["name"]]
+    made = []  # in the order of `people`; None for a speaker whose name is not shown
+    for person in people:
+        if not person["name"]:
+            made.append(None)
+            continue
+        def step(percent, text, i=sum(item is not None for item in made)):
             if progress:
-                progress((i * 100 + percent) / len(people) * share, text)
+                progress((i * 100 + percent) / len(named) * share, text)
         own = {**settings, "position": person["position"]} if person["position"] else settings
-        results.append(make_lower_third(person["name"], person["title"], progress=step, **own))
+        made.append(make_lower_third(person["name"], person["title"], progress=step, **own))
+    results = [item for item in made if item is not None]
     result = {"output": results[0]["output"], "items": results}
     if timeline and settings.get("video"):
-        result.update(place_on_timeline(settings["video"], people, results, settings.get("folder"), words,
+        result.update(place_on_timeline(settings["video"], people, made, settings.get("folder"), words,
                                         language, progress))
         result["output"] = result["timeline"]
     if progress:

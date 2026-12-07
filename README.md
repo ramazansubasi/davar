@@ -251,6 +251,12 @@ John Roe | Mayor | right
 With **Place them on the timeline** ticked, Davar also puts each name on the track above the video, a few seconds after that person first speaks:
 
 - Write the speakers **in the order they first speak**. Davar tells the voices apart by their colour and gives the first line the voice heard first, the second line the next new voice, and so on. This needs the transcript.
+- Someone whose name should not appear (the one asking the questions, say) is written as a line with only a dash (`-`), in their place in the order. They count as a voice but get no lower third, so in a programme that opens with a question the name goes to the one answering, not over the question:
+
+  ```
+  -
+  Jane Doe | Journalist
+  ```
 - The names go into the Rough Cut timeline of the video (`<video>_cut.fcpxml`) when there is one; import it into Resolve again. Without one, a timeline of the whole video is written (`<video>_titles.fcpxml`).
 - The log shows the moment chosen for each name and the words spoken there, so a swap is easy to see. If two names are swapped, change the order of the lines.
 - To choose the moment yourself, add the time in the video to the line: `Jane Doe | Journalist | 0:41`. A place and a time can stand together, in either order: `John Roe | Mayor | right | 0:41`.

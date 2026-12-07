@@ -179,6 +179,20 @@ class Placing(unittest.TestCase):
         places = titles.plan_places(self.people("Guest | | 2:00", "Host"), self.TURNS, 7.4, 3076.0)
         self.assertEqual(places, [120.0, 7.4 + titles.OPENING], "the voice at 2:00 is the guest's; the other is the host")
 
+    def test_a_dash_is_a_speaker_without_a_name(self):
+        people = self.people("-", "Halil Özen | Genel Yayın Yönetmeni")
+        self.assertEqual([p["name"] for p in people], ["", "Halil Özen"])
+        self.assertEqual([p["name"] for p in self.people("– | | sağ", "Guest", "—")], ["", "Guest", ""],
+                         "any dash will do, with a place or a time of its own if wanted")
+        with self.assertRaises(DavarError, msg="dashes alone name no one"):
+            titles.parse_people(["-", "—"])
+
+    def test_the_one_asking_takes_the_first_voice_and_the_name_goes_to_the_guest(self):
+        places = titles.plan_places(self.people("-", "Guest"), self.TURNS, 7.4, 3076.0)
+        self.assertEqual(places[1], 38.0 + titles.PLACE_AFTER, "not over the opening question")
+        places = titles.plan_places(self.people("- | | 0:05", "Guest"), self.TURNS, 0.0, 3076.0)
+        self.assertEqual(places[1], 38.0 + titles.PLACE_AFTER, "the voice at 0:05 is the one asking")
+
     def test_more_names_than_voices(self):
         places = titles.plan_places(self.people("Host", "Guest", "Nobody"), self.TURNS, 7.4, 3076.0)
         self.assertIsNone(places[2])

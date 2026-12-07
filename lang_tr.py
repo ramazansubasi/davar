@@ -694,11 +694,15 @@ TRANSLATIONS = {
     "Write the speakers in the order they first speak. Davar listens for who speaks when "
     "and puts each name on the track above the video, a few seconds after that person "
     "first speaks. It needs the transcript. To choose the moment yourself, add the time "
-    "in the video to the line: Name | Title | 0:41":
+    "in the video to the line: Name | Title | 0:41. Someone whose name should not appear, "
+    "such as the one asking the questions, is a line with only a dash (-), in their place "
+    "in the order":
         "Konuşmacıları ilk konuştukları sırayla yaz. Davar kimin ne zaman konuştuğunu sesten bulur ve her "
         "adı, o kişi ilk konuşmaya başladıktan birkaç saniye sonra videonun üstündeki şeride koyar. "
         "Bunun için döküm gerekir. Anı kendin seçmek istersen videodaki zamanı satıra ekle: "
-        "Ad Soyad | Unvan | 0:41",
+        "Ad Soyad | Unvan | 0:41. Adı ekranda görünmeyecek biri, örneğin soruları soran, sıradaki yerine "
+        "yalnızca bir tire (-) olan bir satır olarak yazılır",
+    "no name on screen": "adı ekranda yok",
     "For the names whose line gives no place of its own": "Satırında konum yazmayan adlar için",
     "No video selected: the names are made but not placed.":
         "Video seçili değil: KJ'ler üretilir ama yerleştirilmez.",

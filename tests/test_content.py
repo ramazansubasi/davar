@@ -29,6 +29,14 @@ class Prompt(unittest.TestCase):
         moved = content.transcript_lines(WORDS[5:], PARTS, 10.0, (), (), "en")
         self.assertEqual(moved, [(21.0, "", "Later words.")], "31 s in the video is 21 s on the timeline")
 
+    def test_a_speaker_without_a_name_is_numbered_and_left_out_of_the_speakers(self):
+        lines = content.transcript_lines(WORDS, PARTS, 10.0, TURNS, ["", "Guest"], "en")
+        self.assertEqual([name for _at, name, _text in lines], ["Speaker 1", "Guest", "Guest"])
+        text = content.build_prompt(lines, "tr", people=[("", ""), ("Halil Özen", "Yayın Yönetmeni")])
+        self.assertIn("Konuşmacılar: Halil Özen (Yayın Yönetmeni)\n", text)
+        self.assertNotIn("Konuşmacılar: ,", text)
+        self.assertNotIn("Konuşmacılar", content.build_prompt(lines, "tr", people=[("", "")]))
+
     def test_a_long_speech_is_split_into_lines(self):
         words = [[f"w{n}.", n * 1.0, n * 1.0 + 0.5] for n in range(50)]
         lines = content.transcript_lines(words, [(0, 600)], 10.0, (), (), "en")
